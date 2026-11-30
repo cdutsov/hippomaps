@@ -39,7 +39,8 @@ on the visitor staying for directions and for a search; the back button of the b
 the app for Android (a stand-in): the cone at the dot, the map turning with the phone from the button of the location and on the dot as it moves,
 north up again, a finger ending it, the page hidden a while and back, none in navigation; the compass of a phone browser (Chrome with a
 virtual orientation sensor: flat, held up, tilted, landscape, from true north; Safari with a stand-in: asked from a tap, turning with its
-first heading, refused), none on a computer; a shared route with
+first heading, refused), none on a computer; a search for a way ("da Zürich HB a Bellevue Zürich a piedi": directions with
+its start, destination and mode); a shared route with
 9 stops (the first 8), a stop removed; other routes by car (a row under Start, their times in pills on the map, one picked from the row and
 from a tap on its line; none with a stop); a business tapped in directions (its page back to Directions, as the
 destination, a stop or the start); Preview of a short route to its end (arrived, navigation ends, the route and Start again); a route with a ferry on a small phone (Start in view); a shared place above the panel;
@@ -1132,6 +1133,12 @@ try:
     check(wait("document.querySelector('.lm-route-sum')?.textContent.includes('min') && /Zurich HB/.test(document.querySelector('.lm-end-from input')?.value || '') && document.querySelector('.lm-mode[aria-checked=true]')?.textContent.includes('Walk')", 40),
           "a shared route opens with its start, destination and mode")
     check(js("!!document.querySelector('.lm-nav-go .lm-share')"), "Share beside Start")
+    # a search that asks for a way ("da Zürich HB a Bellevue Zürich a piedi"): Directions open with its start, destination and mode
+    call("Page.navigate", url=URL + "/?q=" + urllib.parse.quote("da Zürich HB a Bellevue Zürich a piedi"))
+    check(wait("!document.querySelector('.lm-route').hidden && document.querySelector('.lm-route-sum')?.textContent.includes('min')"
+               " && /Z(ü|u)rich/.test(document.querySelector('.lm-end-from input')?.value || '') && /Bellevue/.test(document.querySelector('.lm-end-to input')?.value || '')"
+               " && document.querySelector('.lm-mode[aria-checked=true]')?.textContent.includes('Walk')", 60),
+          "a search for a way opens directions with its start, destination and mode")
     # arrival by bike with Start: fixes stop 40 m short of the end of the route and 10 m beside it
     # (no fix within the reach of 30 m): "You have arrived" said once, then navigation ends by itself
     a, b = (47.37000, 8.54000), (47.37300, 8.54300)

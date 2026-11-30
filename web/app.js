@@ -3420,6 +3420,7 @@ async function run(text, extra = {}, { push = true, bbox = null, sel = null } = 
     if (ctl.signal.aborted) return;
     const wants = p.wants_location || p.error?.code === "need_location";
     if (!qr.ok && !wants) return void (noteError(`query ${qr.status} ${p.error?.code || ""}`), say(problem(p), true, !T.errors[p.error?.code]));
+    if (qr.ok && p.route) return void searchRoute(p.route);
     if (qr.ok) showReading(p);
     if (wants) {
       say(T.locating);
@@ -3441,6 +3442,18 @@ async function run(text, extra = {}, { push = true, bbox = null, sel = null } = 
   } finally {
     clearTimeout(limit);
   }
+}
+
+// a way the search read ("da Ravenna a Forlì", "how do I get to Summit"): Directions with its two places, from the
+// location of the visitor when it names no start; the mode it names ("in bici") when the page has it
+function searchRoute(r) {
+  say("");
+  const end = (e) => e && { ll: [e.lon, e.lat], label: e.label };
+  if (MODES.includes(r.mode)) {
+    route.mode = r.mode;
+    store.set("hm-mode", r.mode);
+  }
+  directions(end(r.to), false, "", end(r.from));
 }
 
 // the search in the address bar: ?q=…&place=…&sel=node/1, and the map in #map=
@@ -5033,7 +5046,8 @@ function pickRoute(a) {
 }
 // go: start navigation once the route from the location is there
 // text: written for the destination, not chosen yet (it stays when the fields are drawn again)
-async function directions(to, go = false, text = "") {
+// from: the start (a search read "da Ravenna a Forlì"); else the location of the visitor
+async function directions(to, go = false, text = "", from = null) {
   route.back = [listView, hereView, detailView].find((v) => !v.hidden) || listView;
   route.to = to;
   route.toText = text;
@@ -5041,7 +5055,7 @@ async function directions(to, go = false, text = "") {
   route.alongCat = "";
   // from the location of the visitor, also when it is not known yet (ll null: a car park under ground, the browser
   // still asking): the route comes with the first location (followMe), and Start can be tapped before (waitStart)
-  route.from = state.me ? { ll: state.me.at2, label: T.myPlace, me: true } : navigator.geolocation ? { ll: null, label: T.myPlace, me: true } : null;
+  route.from = from || (state.me ? { ll: state.me.at2, label: T.myPlace, me: true } : navigator.geolocation ? { ll: null, label: T.myPlace, me: true } : null);
   waitGo(go && !!route.from?.me);
   hereDone();
   showView(routeView);

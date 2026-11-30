@@ -7,6 +7,9 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ### Added
 
+- A search for a way opens Directions with its start and destination, in the language of the search ("da Ravenna a
+  Forlì", "directions from Princeton to Summit", "wie komme ich von Zürich nach Bern mit dem Zug"); without a start it
+  goes from your location, and "on foot", "in bici" or "by train" pick the mode.
 - A saved place can be renamed and given an icon (home, work, heart, restaurant, café, shop, park, mountain, flag, car,
   station, airport, pin or the star): Edit beside Saved on its card. The icon shows on the map and in the lists of saved
   places.
