@@ -49,7 +49,7 @@ navigation, on OpenStreetMap data.
 - Lanes, junction signs, speed limits and places along the route
 - Height profiles by bike and on foot
 - Public transport, with tracks and delays (Europe on hippomaps.ch)
-- Stop signs, speed bumps and speed cameras on car routes; cameras only where the law allows (`server/marks.go`)
+- Stop signs, traffic lights, speed bumps and speed cameras on car routes; cameras only where the law allows (`server/marks.go`)
 - Spoken turn-by-turn navigation in 18 languages, with a 3D traveller
 - Offline along the route: the map is saved at Start (about 15 MB for 25 km by car)
 - Live traffic in Switzerland, the Netherlands and France

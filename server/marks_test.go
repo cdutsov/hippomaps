@@ -67,6 +67,12 @@ func fakeMarks(t *testing.T, query *string) (valhalla, overpass *httptest.Server
 			node(25, 9.0063, 45+6*m, `"highway":"speed_camera"`)+ // the same gantry, another lane
 			node(26, 9.00635, 45+2*m, `"highway":"speed_camera"`)+
 			node(27, 9.009, 45, `"highway":"speed_camera"`)+ // in Switzerland
+			node(30, 9.0038, 45, `"highway":"traffic_signals"`)+ // 16 m before the junction at 4: ours
+			node(31, 9.00385, 45, `"highway":"crossing","crossing":"traffic_signals"`)+ // 4 m on: the same lights
+			node(32, 9.0042, 45, `"highway":"traffic_signals"`)+ // 16 m after it: for the other way
+			node(33, 9.0020, 45, `"highway":"traffic_signals","crossing":"traffic_signals"`)+ // a crossing far from junctions
+			node(34, 9.0060, 45, `"highway":"traffic_signals","traffic_signals:direction":"forward"`)+ // along way 101, against the route
+			node(35, 9.0070, 45, `"highway":"traffic_signals"`)+ // on the junction at 7
 			`{"type":"way","id":100,"nodes":[20,1]},{"type":"way","id":200,"nodes":[21]}]}`)
 	}))
 	t.Cleanup(overpass.Close)
@@ -82,6 +88,7 @@ func TestRouteMarks(t *testing.T) {
 		t.Fatalf("route: %d %s", w.Code, w.Body)
 	}
 	if !strings.Contains(query, "way(id:100,101,102)->.r;") || !strings.Contains(query, `[traffic_calming~"^(`+bumpKinds+`)$"]`) ||
+		!strings.Contains(query, "node.n[highway=traffic_signals];node.n[crossing=traffic_signals];") ||
 		!strings.Contains(query, "node(around:40,45.00000,9.00000,45.00000,9.01000)[highway=speed_camera]") {
 		t.Errorf("query: %s", query)
 	}
@@ -91,9 +98,14 @@ func TestRouteMarks(t *testing.T) {
 	for _, m := range a.Marks {
 		got = append(got, fmt.Sprintf("%s %d %.4f", m.Kind, m.I, m.At[0]))
 	}
-	want := []string{"stop 1 9.0015", "bump 2 9.0025", "camera 3 9.0031", "camera 4 9.0045", "stop 5 9.0055", "camera 6 9.0062", "stop 6 9.0065", "stop 6 9.0070"}
+	want := []string{"stop 1 9.0015", "signals 1 9.0020", "bump 2 9.0025", "camera 3 9.0031", "signals 3 9.0038", "camera 4 9.0045", "stop 5 9.0055",
+		"camera 6 9.0062", "stop 6 9.0065", "stop 6 9.0070", "signals 6 9.0070"}
 	if strings.Join(got, ", ") != strings.Join(want, ", ") {
 		t.Errorf("marks:\n got %v\nwant %v", got, want)
+	}
+	// three traffic lights: 15 s each, on the route and its first step
+	if a.S != 105 || len(a.Steps) == 0 || a.Steps[0].S != 105 {
+		t.Errorf("time with the lights: %v, steps %+v", a.S, a.Steps)
 	}
 	// by bike: none (and no call)
 	query = ""
@@ -172,6 +184,46 @@ func TestStopFor(t *testing.T) {
 	}
 	if stopFor(nil, 1, fw, nil) {
 		t.Errorf("no junctions: a stop")
+	}
+}
+
+func TestWaitAtSignals(t *testing.T) {
+	a := &routeAnswer{S: 100, Steps: []routeStep{{S: 50, I: 0, End: 5}, {S: 40, I: 5, End: 9}, {S: 10, I: 9, End: 9}},
+		Marks: []routeMark{{Kind: "signals", I: 2}, {Kind: "stop", I: 3}, {Kind: "signals", I: 4}, {Kind: "signals", I: 6, live: true}, {Kind: "signals", I: 7}}}
+	waitAtSignals(a)
+	if a.S != 145 || a.Steps[0].S != 80 || a.Steps[1].S != 55 || a.Steps[2].S != 10 {
+		t.Errorf("time %v, steps %v %v %v", a.S, a.Steps[0].S, a.Steps[1].S, a.Steps[2].S)
+	}
+}
+
+func TestSignalsFor(t *testing.T) {
+	js := []junction{{i: 4, km: 1, in: 4, cross: 6}, {i: 9, km: 2, in: 6, cross: 6}}
+	fw, bw := &tracedEdge{Forward: true}, &tracedEdge{Forward: false}
+	for _, c := range []struct {
+		tags map[string]string
+		km   float64
+		e    *tracedEdge
+		want bool
+	}{
+		{map[string]string{"traffic_signals:direction": "forward"}, 1.5, fw, true},
+		{map[string]string{"traffic_signals:direction": "forward"}, 1.5, bw, false},
+		{map[string]string{"traffic_signals:direction": "backward"}, 1.98, fw, false}, // before a junction, but for the other way
+		{map[string]string{"direction": "backward"}, 1.5, bw, true},
+		{map[string]string{"traffic_signals:direction": "both"}, 2.02, fw, true},
+		{nil, 1, fw, true},     // on a junction, the route on the more important road
+		{nil, 1.98, fw, true},  // 20 m before a junction
+		{nil, 2.02, fw, false}, // 20 m after: the lights of the other way
+		{nil, 1.5, fw, true},   // half way: a crossing
+		{nil, 1.07, fw, true},  // 70 m after a junction
+		{nil, 0.5, fw, true},   // before the first
+		{nil, 2.5, fw, true},   // after the last
+	} {
+		if got := signalsFor(c.tags, c.km, c.e, js); got != c.want {
+			t.Errorf("%v at %v km: %v", c.tags, c.km, got)
+		}
+	}
+	if !signalsFor(nil, 1, fw, nil) {
+		t.Errorf("no junctions: no lights")
 	}
 }
 

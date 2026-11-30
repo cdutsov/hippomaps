@@ -7,6 +7,8 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ### Added
 
+- Traffic lights beside a route by car, from zoom 13 and in navigation: one per junction, only those for the way the
+  route goes. The time of a route by car counts 17 s per traffic light on roads without live speeds.
 - A search for a way opens Directions with its start and destination, in the language of the search ("da Ravenna a
   Forlì", "directions from Princeton to Summit", "wie komme ich von Zürich nach Bern mit dem Zug"); without a start it
   goes from your location, and "on foot", "in bici" or "by train" pick the mode.

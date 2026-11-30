@@ -15,25 +15,54 @@ import (
 
 // Marks along a route by car, for small signs beside the route on the map: speed cameras
 // (highway=speed_camera, in the countries where a navigation app may show them), stop signs
-// (highway=stop) and speed bumps (traffic_calming), from OpenStreetMap through Overpass.
+// (highway=stop), traffic lights (highway=traffic_signals, crossing=traffic_signals) and speed bumps
+// (traffic_calming), from OpenStreetMap through Overpass.
 //
-// Valhalla gives the ways of the route (tracedEdge). Stop signs and bumps are nodes of those ways
-// on the stretch the route takes. A stop sign is the traveller's when it says so (stop=all,
+// Valhalla gives the ways of the route (tracedEdge). Stop signs, traffic lights and bumps are nodes
+// of those ways on the stretch the route takes. A stop sign is the traveller's when it says so (stop=all,
 // direction=forward/backward along the way); on a junction when the route comes on a road no more
 // important than the others there (two residential streets: an all-way stop as mapped in North
-// America); else when the junction it stands before is ahead. Marks of a kind close together are one
+// America); else when the junction it stands before is ahead. Traffic lights the same way, but on a
+// junction they are for every road, and a light far from any junction (at a crossing) for both ways. Marks of a kind close together are one
 // (a camera on each lane of a gantry, a cushion on each side of the road). Speed cameras: nodes of a way
 // of the route, or beside it on their own (to the left only near the line: further left is the
 // other carriageway); a camera on another road is not on the route. The direction of a camera is
 // not used: mappers write the way it faces, towards the traffic in some countries and with it in
 // others.
 
-// routeMark is a sign on the way of a route: k camera, stop or bump; at where it is (lon, lat); i the
+// routeMark is a sign on the way of a route: k camera, stop, signals or bump; at where it is (lon, lat); i the
 // index of the line where the route passes it.
 type routeMark struct {
 	Kind string     `json:"k"`
 	At   [2]float64 `json:"at"`
 	I    int        `json:"i"`
+	live bool       // on a road with live speeds: they count the time at the lights
+}
+
+// signalWait is the time (s) added for traffic lights: a car loses about 17 s there on average, and
+// Valhalla counts 2 s (kTrafficLightPenalty, fixed in 3.9.3: no costing option). 17 s: the uniform
+// delay of the HCM, 0.5 C (1 - g/C)^2 / (1 - X g/C), for a cycle C of 90 s, green g/C 0.5 and a load X
+// of 0.7; that is about 30 s at a red light (a wait of half the red, slowing down and starting) and
+// red at one light in two.
+const signalWait = 15.0
+
+// waitAtSignals adds signalWait for each traffic light of the route to its time and to the time of
+// the step it is in. Live speeds count the time at the lights, so the lights on roads with live
+// speeds add nothing.
+func waitAtSignals(a *routeAnswer) {
+	k := 0
+	for _, m := range a.Marks {
+		if m.Kind != "signals" || m.live {
+			continue
+		}
+		a.S += signalWait
+		for k < len(a.Steps)-1 && m.I >= a.Steps[k].End {
+			k++
+		}
+		if k < len(a.Steps) {
+			a.Steps[k].S += signalWait
+		}
+	}
 }
 
 // noCameras are the countries (ISO 3166-1) where the cameras are not shown: a navigation app may not
@@ -53,7 +82,8 @@ const (
 )
 
 // markGap: marks of a kind closer than this along the route (km) are one.
-var markGap = map[string]float64{"camera": 0.1, "stop": 0.015, "bump": 0.015}
+// Traffic lights: one at a junction (a light at each stop line, and at the crossings before it).
+var markGap = map[string]float64{"camera": 0.1, "stop": 0.015, "signals": 0.04, "bump": 0.015}
 
 // roadRank orders the road classes of Valhalla, the most important first.
 var roadRank = map[string]int{"motorway": 0, "trunk": 1, "primary": 2, "secondary": 3, "tertiary": 4, "unclassified": 5, "residential": 6, "service_other": 7}
@@ -108,8 +138,41 @@ func stopFor(tags map[string]string, km float64, e *tracedEdge, js []junction) b
 	case "backward":
 		return !e.Forward
 	}
+	j, ahead, behind := nearJunction(km, js)
+	if j != nil { // on the junction: not for the more important road
+		return j.in >= j.cross
+	}
+	return ahead <= behind && ahead <= stopAhead
+}
+
+// signalsFor says whether traffic lights at km along the route, on edge e, are for the traveller:
+// when they say so (traffic_signals:direction, direction), on a junction, before the junction near
+// them, or far from any (a crossing, for both ways).
+func signalsFor(tags map[string]string, km float64, e *tracedEdge, js []junction) bool {
+	dir := tags["traffic_signals:direction"]
+	if dir == "" {
+		dir = tags["direction"]
+	}
+	switch dir {
+	case "forward":
+		return e.Forward
+	case "backward":
+		return !e.Forward
+	case "both":
+		return true
+	}
+	j, ahead, behind := nearJunction(km, js)
+	if j != nil {
+		return true
+	}
+	return ahead <= behind || behind > stopAhead
+}
+
+// nearJunction finds the junctions around km along the route: the one there (within 5 m), or the
+// distances (km) to the next ahead and the last behind (infinite when there is none).
+func nearJunction(km float64, js []junction) (at *junction, ahead, behind float64) {
 	k := sort.Search(len(js), func(n int) bool { return js[n].km >= km }) // the first junction ahead
-	ahead, behind := math.Inf(1), math.Inf(1)
+	ahead, behind = math.Inf(1), math.Inf(1)
 	if k < len(js) {
 		ahead = js[k].km - km
 	}
@@ -117,12 +180,12 @@ func stopFor(tags map[string]string, km float64, e *tracedEdge, js []junction) b
 		behind = km - js[k-1].km
 	}
 	switch {
-	case ahead <= 0.005: // on the junction: not for the more important road
-		return js[k].in >= js[k].cross
+	case ahead <= 0.005:
+		return &js[k], ahead, behind
 	case behind <= 0.005:
-		return js[k-1].in >= js[k-1].cross
+		return &js[k-1], ahead, behind
 	}
-	return ahead <= behind && ahead <= stopAhead
+	return nil, ahead, behind
 }
 
 // lineIndex finds the segments of a line near a point: segments by cells of about a kilometre.
@@ -212,7 +275,7 @@ func (s *Server) routeMarks(ctx context.Context, line [][2]float64, edges []trac
 		}
 		fmt.Fprintf(&coords, "%.5f,%.5f", p[1], p[0])
 	}
-	q := fmt.Sprintf(`[out:json][timeout:20];way(id:%s)->.r;node(w.r)->.n;(node.n[highway=stop];node.n[traffic_calming~"^(%s)$"];);out;`+
+	q := fmt.Sprintf(`[out:json][timeout:20];way(id:%s)->.r;node(w.r)->.n;(node.n[highway=stop];node.n[highway=traffic_signals];node.n[crossing=traffic_signals];node.n[traffic_calming~"^(%s)$"];);out;`+
 		`node(around:%d,%s)[highway=speed_camera]->.c;.c out;way(bn.c)[highway];out skel;`, ids.String(), bumpKinds, int(math.Ceil(camBeside+tol)), coords.String())
 	resp, err := s.routeClient.Do(s.overpassRequest(ctx, q))
 	if err != nil {
@@ -299,6 +362,11 @@ func (s *Server) routeMarks(ctx context.Context, line [][2]float64, edges []trac
 				continue
 			}
 			kind = "stop"
+		case e.Tags["highway"] == "traffic_signals" || e.Tags["crossing"] == "traffic_signals":
+			if off > onLine || !signalsFor(e.Tags, km, edge, js) {
+				continue
+			}
+			kind = "signals"
 		case e.Tags["traffic_calming"] != "":
 			if off > onLine {
 				continue
@@ -307,7 +375,7 @@ func (s *Server) routeMarks(ctx context.Context, line [][2]float64, edges []trac
 		default:
 			continue
 		}
-		fs = append(fs, found{routeMark{Kind: kind, At: [2]float64{round(p[0], 6), round(p[1], 6)}, I: k}, km})
+		fs = append(fs, found{routeMark{Kind: kind, At: [2]float64{round(p[0], 6), round(p[1], 6)}, I: k, live: edge.Speeds.Current > 0}, km})
 	}
 	sort.SliceStable(fs, func(i, j int) bool { return fs[i].km < fs[j].km })
 	out := []routeMark{}

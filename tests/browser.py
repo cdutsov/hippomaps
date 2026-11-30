@@ -29,7 +29,7 @@ the search; the search box on one or two lines, Enter searching; the list of res
 with their number, a click on it zooming in; the results as CSV and GeoJSON; without a connection the note over the map (after 5 s only its sign, a tap opens and closes it), a search, navigation off the route (no new route asked), the
 map of a route saved at Start and shown from the device, the page opening (the service worker); the suggestions of
 directions in their field, the panel at the height of its state when the keyboard goes; the signs along a route by car
-(speed cameras in the Netherlands, none in Switzerland, stop signs in Berkeley) drawn beside it; the search box without the
+(speed cameras in the Netherlands, none in Switzerland, stop signs and traffic lights in Berkeley) drawn beside it; the search box without the
 focus at the start on a phone, with it on a computer (no list until a click); a place written in the search moved to the
 destination by Directions; the dot of the location and the map on it following the visitor; a route on a small phone with
 car, bike and walk and Start in view; the POIs of every kind with a name at the largest zooms; the popup of a POI (under the
@@ -1832,6 +1832,8 @@ try:
     marks = route_marks("/?from=37.87160,-122.27270&fn=A&to=37.85900,-122.29900&tn=B&mode=car", "in Berkeley")
     stops = [m for m in marks if m[0] == "stop"]
     check(len(stops) >= 1 and drawn(stops[0], "lm-marks"), f"stop signs along a route by car in Berkeley, drawn beside it ({len(stops)})")
+    lights = [m for m in marks if m[0] == "signals"]
+    check(len(lights) >= 1 and drawn(lights[0], "lm-marks"), f"traffic lights along a route by car in Berkeley, drawn beside it ({len(lights)})")
 
     # navigation on a long route by car (Zurich to Winterthur, Preview), for what takes a while: pinches out of tilted
     # navigation; the language of directions and voice apart from that of the page. Last: before the panel on a phone

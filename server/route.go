@@ -32,7 +32,7 @@ import (
 // the street, and what a sign shows (exit number and name, route numbers, toward). limits are
 // the speed limits along the line by car (indexes of line), from a second call to Valhalla
 // (trace_attributes, leaving now, in pieces of at most traceMaxKm), with the stretches slowed by traffic and the
-// delay; without them where that call fails. marks: speed cameras, stop signs and speed bumps on the route by
+// delay; without them where that call fails. marks: speed cameras, stop signs, traffic lights and speed bumps on the route by
 // car (marks.go), from Overpass; none when it fails. ferries: the boats and car trains on the way (Valhalla: a
 // rail ferry, a ferry without the flag ferry), from the steps that take them. By bike and on foot, elev is the
 // height profile from the elevation API of overpass.ch (ElevationURL, ElevationKey); without it
@@ -99,7 +99,7 @@ type routeAnswer struct {
 	Traffic [][3]int       `json:"traffic,omitempty"` // by car: slow (1) and queued (2) stretches, in indexes of line
 	Delay   float64        `json:"delay,omitempty"`   // by car: seconds that traffic adds
 	Tunnels [][3]int       `json:"tunnels,omitempty"` // by car: [from, to, metres] in indexes of line
-	Marks   []routeMark    `json:"marks,omitempty"`   // by car: speed cameras (where allowed), stop signs, speed bumps (marks.go)
+	Marks   []routeMark    `json:"marks,omitempty"`   // by car: speed cameras (where allowed), stop signs, traffic lights, speed bumps (marks.go)
 	Ferries []routeFerry   `json:"ferries,omitempty"` // boats and car trains on the way, in their order
 	Elev    *routeElev     `json:"elev,omitempty"`
 	Alts    []*routeAnswer `json:"alts,omitempty"` // other routes (alternates.go), each a whole answer of its own
@@ -363,6 +363,7 @@ func (s *Server) extras(ctx context.Context, a *routeAnswer, costing string) {
 		a.Limits, a.Traffic, a.Tunnels, a.Delay, edges = s.alongRoute(ctx, a.Line)
 		if s.overpass() {
 			a.Marks = s.routeMarks(ctx, a.Line, edges)
+			waitAtSignals(a)
 		}
 	} else if s.cfg.ElevationKey != "" {
 		a.Elev = s.heights(ctx, a.Line, a.Km)

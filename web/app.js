@@ -1454,6 +1454,16 @@ const addIcons = () => {
     g.moveTo(4.6, 14.6); g.lineTo(7, 14.6); g.quadraticCurveTo(10, 8.4, 13, 14.6); g.lineTo(15.4, 14.6);
     g.lineWidth = 1.6; g.strokeStyle = "#111827"; g.stroke();
   });
+  sign("lm-mark-signals", (g) => { // a traffic light: red, amber and green on a dark box
+    g.beginPath();
+    g.roundRect(5, 0.5, 10, 17, 3);
+    g.fillStyle = "#1f2937"; g.fill();
+    g.shadowColor = "transparent";
+    g.lineWidth = 1.2; g.strokeStyle = "#fff"; g.stroke();
+    for (const [y, c] of [[4.4, "#ef4444"], [9, "#f59e0b"], [13.6, "#22c55e"]]) {
+      g.beginPath(); g.arc(10, y, 1.9, 0, 2 * Math.PI); g.fillStyle = c; g.fill();
+    }
+  });
   sign("lm-mark-camera", (g) => { // a camera on a dark sign
     g.beginPath();
     g.roundRect(1, 1, 18, 17, 3.5);
@@ -1467,7 +1477,7 @@ const addIcons = () => {
     g.beginPath(); g.arc(10, 10.6, 1.2, 0, 2 * Math.PI); g.fillStyle = "#fff"; g.fill();
   });
 };
-// a mark along a route by car (d.marks: k camera, stop or bump, at, i) as a point of lm-route
+// a mark along a route by car (d.marks: k camera, stop, signals or bump, at, i) as a point of lm-route
 const markFeature = (m) => ({ type: "Feature", geometry: { type: "Point", coordinates: m.at }, properties: { mark: m.k } });
 // the head of a turn arrow in navigation (lm-turn-head): white with the casing of the route, open at its base where the
 // white of the arrow line comes in; it points up (north), turned with the map by its rotate
@@ -1635,11 +1645,11 @@ map.on("style.load", () => {
   if (font) add({ id: "lm-along-name", type: "symbol", source: "lm-along", minzoom: 13, filter: ["has", "name"],
     layout: { "text-field": ["get", "name"], "text-font": font, "text-size": 12, "text-offset": [0, 1], "text-anchor": "top", "text-max-width": 10, "text-optional": true },
     paint: { ...textPaint("lm-along-name"), "text-halo-width": 1.5 } });
-  // speed cameras (where they may be shown) from zoom 9, stop signs and speed bumps from 13, along a route by car;
+  // speed cameras (where they may be shown) from zoom 9, stop signs, traffic lights and speed bumps from 13, along a route by car;
   // the cameras first where they meet
   const markLayout = { "icon-image": ["concat", "lm-mark-", ["get", "mark"]], "icon-anchor": "bottom",
-    "icon-size": ["interpolate", ["linear"], ["zoom"], 9, 0.75, 16, 1], "symbol-sort-key": ["match", ["get", "mark"], "camera", 0, "stop", 1, 2] };
-  add({ id: "lm-marks", type: "symbol", source: "lm-route", minzoom: 13, filter: ["in", ["get", "mark"], ["literal", ["stop", "bump"]]], layout: markLayout });
+    "icon-size": ["interpolate", ["linear"], ["zoom"], 9, 0.75, 16, 1], "symbol-sort-key": ["match", ["get", "mark"], "camera", 0, "stop", 1, "signals", 2, 3] };
+  add({ id: "lm-marks", type: "symbol", source: "lm-route", minzoom: 13, filter: ["in", ["get", "mark"], ["literal", ["stop", "signals", "bump"]]], layout: markLayout });
   add({ id: "lm-marks-camera", type: "symbol", source: "lm-route", minzoom: 9, filter: ["==", ["get", "mark"], "camera"], layout: markLayout });
   // the start (white), the stops (orange, numbered) and the destination (red)
   add({ id: "lm-route-ends", type: "circle", source: "lm-route", filter: ["all", ["!", line], ["has", "end"]], paint: {
