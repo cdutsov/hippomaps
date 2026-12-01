@@ -616,6 +616,12 @@ button.lm-action { border: 0; background: none; padding: 0; font: inherit; font-
 .lm-star-acts { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .4rem; }
 .lm-forget { margin: .8rem 0 .2rem; }
 .lm-forget:disabled { opacity: .5; }
+/* More options: the import from Google Maps, above the switch of the map of a route and Forget recent searches */
+.lm-google { padding-bottom: .9rem; border-bottom: 1px solid var(--line); }
+.lm-google-title { margin: 0 0 .3rem; font-size: 1rem; }
+.lm-google-how { margin: 0 0 .7rem; color: var(--muted); font-size: .85rem; }
+.lm-google-open:disabled { opacity: .5; }
+.lm-google-msg { margin: .6rem 0 0; display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
 /* below it in the menu: HippoMaps is free software, and a donation in francs */
 .lm-about { margin: 1rem 0 .2rem; padding-top: .9rem; border-top: 1px solid var(--line); font-size: .85rem; }
 .lm-about-text { margin: 0 0 .7rem; }

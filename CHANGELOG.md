@@ -7,6 +7,10 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ### Added
 
+- Import from Google Maps, in More options of the menu: open the .zip of Google Takeout, or the files in it. Home, work,
+  starred places and places of saved lists with coordinates become saved places, home and work with their icons. The
+  files are read in the browser and nothing goes to the server. Up to 1000 saved places.
+- More options in the menu also holds Autosave route for offline navigation and Forget recent searches.
 - The page of a place and the card of a town or region found show the summary of its article on Wikipedia, in the
   language of the page when Wikipedia has it, and the reviews of the place on Mangrove (open reviews, CC BY 4.0): the
   mean rating, the count and the three latest opinions. `api/about?osm=node/1&lang=de` gives both.

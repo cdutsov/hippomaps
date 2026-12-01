@@ -102,6 +102,19 @@ const EN = {
     tree: "Park", mountain: "Mountain", flag: "Flag", car: "Car", train: "Station", plane: "Airport", pin: "Pin" },
   starSave: "Done",
   forgetRecent: "Forget recent searches",
+  // the menu, More options: the import of the places saved in Google Maps (importGoogle), the map of a route, the searches
+  moreOptions: "More options",
+  moreOptionsNote: "Import from Google Maps, routes offline, recent searches",
+  googleImport: "Import from Google Maps",
+  // [ ] marks the link to Google Takeout
+  googleHow: "In [Google Takeout], export your places of Maps and your saved lists. Then open the .zip here, or the files in it. The places stay in this browser.",
+  googleOpen: "Open files",
+  googleAdded: (n) => (n === 1 ? "1 place added." : `${num(n)} places added.`),
+  googleHad: (n) => (n === 1 ? "1 place was saved already." : `${num(n)} places were saved already.`),
+  googleFull: (n) => (n === 1 ? `1 place did not fit (${num(1000)} saved places at most).` : `${num(n)} places did not fit (${num(1000)} saved places at most).`),
+  googleNoPoint: (n) => (n === 1 ? "1 place has no coordinates in the files and was left out." : `${num(n)} places have no coordinates in the files and were left out.`),
+  googleNone: "No places from Google Maps in these files.",
+  googleFailed: "The files could not be read.",
   // the menu, below Forget recent searches: [ ] marks the link to the source code
   aboutApp: "HippoMaps is [free open-source software]. It doesn't track you or sell your data.",
   donateAsk: "Help us maintain the service by donating.",
@@ -415,6 +428,7 @@ const ICON = {
   walk: "M13 5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM10 21l2-6 3 3v3M12 15l-1-6 4 2 2 3M11 9l-3 2-1 3",
   swap: "M7 4v16M7 4 4 7M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3",
   plus: "M12 5v14M5 12h14",
+  options: "M5 12h.01M12 12h.01M19 12h.01",
   ruler: "M3 16.5 16.5 3 21 7.5 7.5 21zM7 12.5l2 2M10 9.5l2.5 2.5M13 6.5l2 2",
   reach: "M12 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 17a5 5 0 1 0-4.6-3M12 21a9 9 0 1 0-8.3-5.5",
   undo: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
@@ -2294,6 +2308,64 @@ const saveRouteRow = toggle(T.saveRoute, T.saveRouteNote, saveRouteOn(), (on) =>
   caches.delete(ROUTE_CACHE).catch(() => {});
 });
 saveRouteRow.classList.add("lm-save-route");
+// More options: a view of the menu of its own, as the feedback form, with the import from Google Maps, the switch of
+// the map of a route and Forget recent searches
+const moreView = el("div", "lm-more-view");
+moreView.hidden = true;
+const moreRow = el("button", "lm-toggle lm-fb-row lm-more-row", { type: "button" });
+const moreRowText = el("span", "lm-toggle-text");
+moreRowText.append(el("span", "", {}, T.moreOptions), el("span", "lm-toggle-note", {}, T.moreOptionsNote));
+moreRow.innerHTML = svg(ICON.options, 20);
+moreRow.append(moreRowText);
+moreRow.insertAdjacentHTML("beforeend", svg(ICON.next, 18));
+moreRow.addEventListener("click", () => showMore(true));
+const moreBack = el("button", "lm-fb-back", { type: "button" });
+moreBack.innerHTML = svg(ICON.back, 18);
+moreBack.append(el("span", "", {}, T.menu));
+moreBack.setAttribute("aria-label", T.menuBack);
+moreBack.addEventListener("click", () => showMore(false));
+const moreTitle = el("h2", "lm-fb-title", {}, T.moreOptions);
+const gTitle = el("h3", "lm-google-title", {}, T.googleImport);
+const gHow = el("p", "lm-google-how");
+const gFiles = el("input", "lm-google-files", { type: "file", accept: ".zip,.json,.geojson,.csv", multiple: "" });
+gFiles.hidden = true;
+const gOpen = el("button", "lm-chip lm-google-open", { type: "button" }, T.googleOpen);
+gOpen.addEventListener("click", () => gFiles.click());
+const gMsg = el("p", "lm-google-msg", { role: "status" });
+gMsg.hidden = true;
+gFiles.addEventListener("change", async () => {
+  const files = [...gFiles.files];
+  gFiles.value = "";
+  if (!files.length) return;
+  gOpen.disabled = true;
+  let lines;
+  try { lines = await importGoogle(files); } catch { lines = [T.googleFailed]; }
+  gOpen.disabled = false;
+  gMsg.replaceChildren(...lines.map((t) => el("span", "", {}, t)));
+  gMsg.hidden = false;
+});
+const gBox = el("div", "lm-google");
+gBox.append(gTitle, gHow, gOpen, gFiles, gMsg);
+moreView.append(moreBack, moreTitle, gBox, ...(ROUTE && SAVE_ROUTE ? [saveRouteRow] : []), forgetBtn);
+function fillMore() { // the texts, in the language of the page (again from setLang)
+  moreRowText.firstChild.textContent = T.moreOptions;
+  moreRowText.lastChild.textContent = T.moreOptionsNote;
+  moreBack.lastChild.textContent = T.menu;
+  moreBack.setAttribute("aria-label", T.menuBack);
+  moreTitle.textContent = T.moreOptions;
+  gTitle.textContent = T.googleImport;
+  const [before, link, after] = T.googleHow.split(/[[\]]/);
+  gHow.replaceChildren(before, el("a", "", { href: "https://takeout.google.com/", target: "_blank", rel: "noopener" }, link), after || "");
+  gOpen.textContent = T.googleOpen;
+}
+fillMore();
+function showMore(on) {
+  menuMain.hidden = on;
+  moreView.hidden = !on;
+  menu.scrollTop = 0;
+  if (on) forgetBtn.disabled = !saved.recent.length;
+  if (!on) moreRow.focus();
+}
 const navLangRow = el("label", "lm-toggle lm-lang");
 const navLangText = el("span", "lm-toggle-text");
 navLangText.append(el("span", "", {}, T.navLanguage));
@@ -2309,11 +2381,10 @@ menuMain.append(el("h2", "lm-menu-title", {}, T.mapStyle), styleGrid, el("h2", "
   ...(TRANSIT ? [transitRow] : []),
   langRow,
   ...(ROUTE ? [navLangRow] : []),
-  ...(ROUTE && SAVE_ROUTE ? [saveRouteRow] : []),
   ...(FEEDBACK ? [fbRow] : []),
-  forgetBtn, about,
+  moreRow, about,
   poweredLink, privacyLink, licencesLink, guidesLink);
-menu.append(menuHead, menuMain, fbView);
+menu.append(menuHead, menuMain, fbView, moreView);
 root.append(backdrop, menu);
 fillFeedback(); // (after privacyHref)
 // poweredBy is the line "Powered by overpass.ch" of the menu, with the logo of overpass.ch
@@ -2459,6 +2530,7 @@ function nightStyle(st) {
 const openMenu = (open) => {
   menu.hidden = backdrop.hidden = !open;
   if (!open && !fbView.hidden) { menuMain.hidden = false; fbView.hidden = true; } // the form keeps what was written
+  if (!open && !moreView.hidden) { menuMain.hidden = false; moreView.hidden = true; }
   if (open) forgetBtn.disabled = !saved.recent.length; // something to forget (a search since the last time)
   for (const b of [menuBtn, mapMenuBtn]) b.setAttribute("aria-expanded", String(open));
   if (open) closeMenuBtn.focus();
@@ -2648,6 +2720,7 @@ const state = {
 // ------------------------------------------------------------------ saved in the browser
 // Starred places (hm-stars) and the last searches (hm-recent), kept in the browser like the settings
 // (map style, 3D, language, traffic, mode, sound): nothing of it goes to the server.
+const MAX_STARS = 1000;
 const readList = (k) => { try { const v = JSON.parse(store.get(k) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 const saved = { stars: readList("hm-stars"), recent: readList("hm-recent") };
 const starKey = (ll) => `${ll[0].toFixed(5)},${ll[1].toFixed(5)}`;
@@ -2655,7 +2728,7 @@ const isStarred = (ll) => saved.stars.some((x) => starKey(x.ll) === starKey(ll))
 function toggleStar(place) {
   const k = starKey(place.ll);
   if (isStarred(place.ll)) saved.stars = saved.stars.filter((x) => starKey(x.ll) !== k);
-  else saved.stars = [{ name: place.name, detail: place.detail || "", ll: [+place.ll[0].toFixed(5), +place.ll[1].toFixed(5)] }, ...saved.stars].slice(0, 200);
+  else saved.stars = [{ name: place.name, detail: place.detail || "", ll: [+place.ll[0].toFixed(5), +place.ll[1].toFixed(5)] }, ...saved.stars].slice(0, MAX_STARS);
   store.set("hm-stars", JSON.stringify(saved.stars));
   drawStars();
 }
@@ -2672,6 +2745,145 @@ function setStar(ll, name, icon) {
   drawStars();
   const hp = state.herePoint;
   if (!hereView.hidden && hp && starKey(hp.ll) === starKey(ll)) { const h = hereView.querySelector(".lm-dname"); if (h) h.textContent = x.name; }
+}
+// ------------------------------------------------------------------ places saved in Google Maps
+// Google Takeout gives them as files: "Labeled places.json" (home, work and other labels) and "Saved Places.json"
+// (starred), GeoJSON with points, and a .csv per saved list (title, note, link of Google Maps). A list gives a point only
+// when its link holds one (a dropped pin: /search/47.37,8.54); the others are counted and left out. The files are
+// known by what they hold, as Takeout may name them in the language of the account. Nothing goes to the server.
+// a point [lon, lat] of a latitude and a longitude, rounded as saved places are; none for 0,0 and out of range
+function llOf(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (!lat && !lon)) return null;
+  return [+lon.toFixed(5), +lat.toFixed(5)];
+}
+// the point in a link of Google Maps: !3d…!4d… (the place), /search/lat,lon, @lat,lon, q= or ll=lat,lon
+function googleUrlPoint(url) {
+  let s = String(url || "");
+  try { s = decodeURIComponent(s); } catch { /* as it is */ }
+  const m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(s) || /[/@=](-?\d{1,2}\.\d+),\s*\+?(-?\d{1,3}\.\d+)/.exec(s);
+  return m ? llOf(+m[1], +m[2]) : null;
+}
+// the rows of a CSV file: quoted cells with commas, quotes and line breaks in them
+function csvRows(text) {
+  const rows = [];
+  let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c !== '"') cell += c;
+      else if (text[i + 1] === '"') { cell += '"'; i++; } else q = false;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+// the labels of home and work in Takeout, in the languages of the page
+const GOOGLE_HOME = /^(home|zuhause|zu hause|daheim|domicile|maison|casa|abitazione)$/i;
+const GOOGLE_WORK = /^(work|arbeit|arbeitsplatz|büro|travail|bureau|lavoro|ufficio)$/i;
+// the places of a file of Takeout: { places: [{ name, detail, ll, icon? }], noPoint }; list: the name of the file, the
+// detail of the places of a list
+function googlePlaces(text, list = "") {
+  const places = [];
+  let noPoint = 0;
+  const t = String(text).replace(/^﻿/, "").trim();
+  if (t.startsWith("{")) {
+    let j;
+    try { j = JSON.parse(t); } catch { return { places, noPoint }; }
+    for (const f of Array.isArray(j?.features) ? j.features : []) {
+      const p = f?.properties || {}, loc = p.location || p.Location || {}, c = f?.geometry?.coordinates, g = loc["Geo Coordinates"];
+      const url = p.google_maps_url || p["Google Maps URL"] || "";
+      const ll = (Array.isArray(c) && llOf(+c[1], +c[0])) || (g && llOf(+g.Latitude, +g.Longitude)) || googleUrlPoint(url);
+      const label = !loc.name && !loc["Business Name"] && typeof p.name === "string" ? p.name.trim() : ""; // Labeled places
+      const address = String(loc.address || loc.Address || p.address || "").trim();
+      const name = label || String(loc.name || loc["Business Name"] || p.Title || "").trim() || address;
+      if (!name) continue;
+      if (!ll) { noPoint++; continue; }
+      const x = { name, detail: address !== name ? address : "", ll };
+      if (label) x.icon = GOOGLE_HOME.test(label) ? "home" : GOOGLE_WORK.test(label) ? "work" : "pin";
+      places.push(x);
+    }
+    return { places, noPoint };
+  }
+  const rows = csvRows(t);
+  const isLink = (v) => /(^|\/\/)(www\.)?google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps/i.test(v);
+  const col = rows.length ? rows[0].map((_, i) => i).find((i) => rows.some((r) => isLink(r[i] || ""))) : undefined;
+  if (col === undefined) return { places, noPoint };
+  for (const r of rows) {
+    const name = (r[col === 0 ? 1 : 0] || "").trim();
+    if (!isLink(r[col] || "") || !name) continue; // the header
+    const ll = googleUrlPoint(r[col]);
+    if (!ll) { noPoint++; continue; }
+    places.push({ name, detail: list, ll });
+  }
+  return { places, noPoint };
+}
+// the saved places with those found added after them: home and work first, none twice, max at most
+function mergeStars(stars, found, max) {
+  const have = new Set(stars.map((x) => starKey(x.ll))), seen = new Set();
+  const out = [...stars];
+  let added = 0, had = 0, full = 0;
+  const rank = (x) => (x.icon === "home" ? 0 : x.icon === "work" ? 1 : 2);
+  for (const x of [...found].sort((a, b) => rank(a) - rank(b))) {
+    const k = starKey(x.ll);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (have.has(k)) { had++; continue; }
+    if (out.length >= max) { full++; continue; }
+    out.push(x);
+    added++;
+  }
+  return { stars: out, added, had, full };
+}
+// the files of a .zip, each read when asked: [{ name, size, text() }]; stored or deflated (Takeout), not zip64
+async function zipEntries(file) {
+  const tail = new DataView(await file.slice(Math.max(0, file.size - 65557)).arrayBuffer());
+  let e = -1;
+  for (let i = tail.byteLength - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error("zip");
+  const n = tail.getUint16(e + 10, true), size = tail.getUint32(e + 12, true), at = tail.getUint32(e + 16, true);
+  const dir = new DataView(await file.slice(at, at + size).arrayBuffer());
+  const dec = new TextDecoder(), out = [];
+  for (let p = 0, k = 0; k < n && p + 46 <= dir.byteLength && dir.getUint32(p, true) === 0x02014b50; k++) {
+    const method = dir.getUint16(p + 10, true), csize = dir.getUint32(p + 20, true), usize = dir.getUint32(p + 24, true);
+    const nl = dir.getUint16(p + 28, true), xl = dir.getUint16(p + 30, true), cl = dir.getUint16(p + 32, true), off = dir.getUint32(p + 42, true);
+    const name = dec.decode(new Uint8Array(dir.buffer, dir.byteOffset + p + 46, nl));
+    p += 46 + nl + xl + cl;
+    if ((method !== 0 && method !== 8) || csize === 0xffffffff || off === 0xffffffff) continue;
+    out.push({ name, size: usize, text: async () => {
+      const h = new DataView(await file.slice(off, off + 30).arrayBuffer());
+      const start = off + 30 + h.getUint16(26, true) + h.getUint16(28, true);
+      const blob = file.slice(start, start + csize);
+      return method === 0 ? blob.text() : new Response(blob.stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+    } });
+  }
+  return out;
+}
+// the files picked (a .zip of Takeout, or files of it) into the saved places; the texts of what was done
+async function importGoogle(files) {
+  const found = [];
+  let noPoint = 0;
+  for (const f of files) {
+    const items = /\.zip$/i.test(f.name) ? await zipEntries(f) : [{ name: f.name, size: f.size, text: () => f.text() }];
+    for (const x of items) {
+      if (!/\.(json|geojson|csv)$/i.test(x.name) || x.size > 20e6) continue;
+      const r = googlePlaces(await x.text(), x.name.split("/").pop().replace(/\.[^.]+$/, ""));
+      found.push(...r.places);
+      noPoint += r.noPoint;
+    }
+  }
+  const m = mergeStars(saved.stars, found, MAX_STARS);
+  if (m.added) {
+    saved.stars = m.stars;
+    store.set("hm-stars", JSON.stringify(saved.stars));
+    drawStars();
+  }
+  if (!found.length && !noPoint) return [T.googleNone];
+  return [m.added && T.googleAdded(m.added), m.had && T.googleHad(m.had), m.full && T.googleFull(m.full), noPoint && T.googleNoPoint(noPoint)].filter(Boolean);
 }
 // the dialog of a saved place: its name, and its icon among STAR_ICONS
 const starDialog = el("dialog", "lm-star-edit");
@@ -8015,7 +8227,7 @@ measureRowText.append(el("span", "", { "data-t": "measure" }, T.measure), el("sp
 measureRow.append(measureRowText);
 measureRow.insertAdjacentHTML("beforeend", svg(ICON.next, 18));
 measureRow.addEventListener("click", () => { openMenu(false); measureStart([]); });
-menuMain.insertBefore(measureRow, FEEDBACK ? fbRow : forgetBtn);
+menuMain.insertBefore(measureRow, FEEDBACK ? fbRow : moreRow);
 
 // ------------------------------------------------------------------ reach
 // Reachable area: how far one gets from a point by car, by bike, on foot or by public transport in some minutes
@@ -8264,7 +8476,7 @@ reachRow.addEventListener("click", () => {
   else { const c = map.getCenter(); reachStart([c.lng, c.lat]); }
 });
 reachRow.hidden = !REACH;
-menuMain.insertBefore(reachRow, FEEDBACK ? fbRow : forgetBtn);
+menuMain.insertBefore(reachRow, FEEDBACK ? fbRow : moreRow);
 
 // ------------------------------------------------------------------ the menu of a right click
 // A right click on the map, or a long press on a phone (outside navigation): what is here, directions from or to the
@@ -8419,6 +8631,7 @@ function setLang(chosen) {
   for (const c of document.querySelectorAll(".lm-along-cats [data-cat]")) c.textContent = T.alongCats[c.dataset.cat];
   fillAbout();
   fillFeedback();
+  fillMore();
   if (reach.on && reach.at) reachRender(); // the start, the times and the legend in the new language
   if (TRAFFIC) trafficRow.querySelector(".lm-toggle-text > span").textContent = trafficLabel(); // the countries by name, in the new language
   privacyLink.href = privacyHref();

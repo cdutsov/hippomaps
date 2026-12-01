@@ -27,7 +27,9 @@ enough from the one before said ahead with its distance ("In 150 meters, …"), 
 twice (the voice answered with silence in the test); German texts after the language of the menu, also the words of
 the search; the search box on one or two lines, Enter searching; the list of results after a move of the map: those in view, the map keeps all; pins close together as a circle
 with their number, a click on it zooming in; the results as CSV and GeoJSON; without a connection the note over the map (after 5 s only its sign, a tap opens and closes it), a search, navigation off the route (no new route asked), the
-map of a route saved at Start and shown from the device, the page opening (the service worker); the suggestions of
+map of a route saved at Start and shown from the device, the page opening (the service worker); More options in the
+menu (the import from Google Maps of files of Google Takeout: home and work first with their icons, a place of a list
+without a point left out; the switch of the map of a route, Forget recent searches); the suggestions of
 directions in their field, the panel at the height of its state when the keyboard goes; the signs along a route by car
 (speed cameras in the Netherlands, none in Switzerland, stop signs and traffic lights in Berkeley) drawn beside it; the search box without the
 focus at the start on a phone, with it on a computer (no list until a click); a place written in the search moved to the
@@ -665,9 +667,9 @@ try:
           and (not app_has("transit") or rows.get("Transit") == "Metro, light rail and tram lines")
           and js("![...document.querySelectorAll('.lm-toggle-note')].some(e => !e.textContent.trim())"),
           f"the rows of the menu: 3D buildings, Relief shading and Directions and voice alone, Traffic with its countries, no empty line ({rows})")
-    # below Forget recent searches: free software with the link to the source code; with donations a field of 10 francs
+    # below More options: free software with the link to the source code; with donations a field of 10 francs
     # and Donate (the app for Android shows no donation: Google Play)
-    about = js("""(() => { const p = document.querySelector('.lm-forget + .lm-about .lm-about-text'), a = p?.querySelector('a'),
+    about = js("""(() => { const p = document.querySelector('.lm-more-row + .lm-about .lm-about-text'), a = p?.querySelector('a'),
       i = document.querySelector('.lm-about .lm-donate-amount'), b = document.querySelector('.lm-about .lm-donate-btn');
       return p && { text: p.textContent, link: a?.href, amount: i?.value, button: b?.textContent }; })()""")
     check(about and about["link"] == "https://gitlab.com/cdutsov/hippomaps" and about["text"].startswith("HippoMaps is free open-source software."),
@@ -1764,6 +1766,42 @@ try:
     else:
         check(False, "a route for the map kept for the way")
 
+    # More options in the menu: the import from Google Maps (files of Google Takeout), the switch of the map of a route,
+    # Forget recent searches. Home first with its icon, a place of a list without a point counted; the saved places as
+    # they were afterwards (a page opened again)
+    stars_before = js("localStorage.getItem('hm-stars')")
+    js("document.querySelector('.lm-map-burger').click()")
+    js("document.querySelector('.lm-more-row').click()")
+    view = js("""(() => { const v = document.querySelector('.lm-more-view');
+      return { shown: !v.hidden,
+        save: !!v.querySelector('.lm-save-route'), forget: !!v.querySelector('.lm-forget'),
+        link: v.querySelector('.lm-google-how a')?.href, title: v.querySelector('.lm-google-title')?.textContent }; })()""")
+    check(view["shown"] and view["forget"] and view["title"] == "Import from Google Maps" and view["link"] == "https://takeout.google.com/"
+          and (view["save"] or not app_has("route")),
+          f"More options: the import from Google Maps, the map of a route and Forget recent searches ({view})")
+    js("""(() => {
+      const fc = (features) => JSON.stringify({ type: 'FeatureCollection', features });
+      const pt = (lon, lat, properties) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties });
+      const dt = new DataTransfer();
+      dt.items.add(new File([fc([pt(9.10101, 46.20202, { name: 'Work', address: 'Testgasse 1' }), pt(9.30303, 46.40404, { name: 'Home', address: 'Testgasse 2' })])], 'Labeled places.json'));
+      dt.items.add(new File([fc([pt(9.50505, 46.60606, { google_maps_url: 'x', location: { name: 'Test café', address: 'Testgasse 3' } })])], 'Saved Places.json'));
+      dt.items.add(new File(['Title,Note,URL\\nPinned,,"https://www.google.com/maps/search/46.70707,9.70707"\\nNo point,,https://www.google.com/maps/place/X/data=!4m2!3m1!1s0x1:0x2\\n'], 'Want to go.csv'));
+      const i = document.querySelector('.lm-google-files'); i.files = dt.files; i.dispatchEvent(new Event('change'));
+    })()""")
+    msg = wait("!document.querySelector('.lm-google-msg').hidden", 10) and js("document.querySelector('.lm-google-msg').textContent")
+    got = json.loads(js("JSON.stringify(JSON.parse(localStorage.getItem('hm-stars') || '[]').filter(s => s.ll[0] > 9.1 && s.ll[0] < 9.8 && s.ll[1] > 46.2 && s.ll[1] < 46.8))"))
+    check(msg == "4 places added.1 place has no coordinates in the files and was left out."
+          and [s["name"] for s in got] == ["Home", "Work", "Test café", "Pinned"] and got[0].get("icon") == "home" and got[1].get("icon") == "work"
+          and got[3]["detail"] == "Want to go"
+          and js("hmMap.getSource('lm-stars')?.serialize().data.features.some(f => f.properties.name === 'Test café')"),
+          f"the import from Google Maps: home and work first with their icons, a list place without a point left out ({msg}, {got})")
+    js("document.querySelector('.lm-more-view .lm-fb-back').click()")
+    check(js("document.querySelector('.lm-more-view').hidden && document.activeElement === document.querySelector('.lm-more-row')"), "Menu: back from More options")
+    js("document.querySelector('.lm-backdrop').click()")
+    js(f"localStorage.setItem('hm-stars', {json.dumps(stars_before or '[]')}); window.hmOld = 1")
+    call("Page.navigate", url=URL)
+    wait("!window.hmOld && window.hmMap?.loaded()", 30)
+
     # German
     js("(() => { const s = document.querySelector('.lm-lang-select'); s.value = 'de'; s.dispatchEvent(new Event('change')) })()")
     time.sleep(1)
@@ -1802,9 +1840,10 @@ try:
         check(len(mv) == 1 and mv[0]["ms"] <= 600 and mv[0]["out"] <= 0.05, f"a near place: one short glide, no flight out ({mv})")
     else:
         check(False, "the Restaurants bubble in German: no results")
-    # Forget recent searches in the menu: off once they are forgotten, on again when a search came after
+    # Forget recent searches in More options of the menu: off once they are forgotten, on again when a search came after
     def forget_off(then=""):
         js("document.querySelector('.lm-map-burger').click()")
+        js("document.querySelector('.lm-more-row').click()")
         off = js(f"(() => {{ const b = document.querySelector('.lm-forget'), was = b.disabled; {then}; return was; }})()")
         js("document.querySelector('.lm-backdrop').click()")
         return off
