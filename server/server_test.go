@@ -158,7 +158,13 @@ func TestImports(t *testing.T) {
 		t.Errorf("app.js: its hash %s is not that of what is sent", s.hashes["app.js"])
 	}
 	raw, _ := fs.ReadFile(web.Files, "app.js")
-	for _, name := range []string{"i18n.js", "wmm.js", "avatar.js"} {
+	// every script app.js imports is in the binary (web/embed.go)
+	for _, m := range importRe.FindAllSubmatch(raw, -1) {
+		if _, err := fs.Stat(web.Files, string(m[2])); err != nil {
+			t.Errorf("app.js imports ./%s, which is not embedded", m[2])
+		}
+	}
+	for _, name := range []string{"i18n.js", "wmm.js", "avatar.js", "mangrove.js"} {
 		if !bytes.Contains(raw, []byte(`"./`+name+`"`)) {
 			t.Fatalf("app.js does not import ./%s any more: this test is out of date", name)
 		}

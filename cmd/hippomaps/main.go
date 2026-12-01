@@ -107,6 +107,8 @@ func config() (server.Config, error) {
 	cfg.ElevationKey = env("ELEVATION_KEY", "")
 	cfg.OverpassURL = env("OVERPASS_URL", "")
 	cfg.PanoramaxAPI = strings.TrimRight(env("PANORAMAX_API", cfg.PanoramaxAPI), "/")
+	cfg.WikipediaAPI = strings.TrimRight(env("WIKIPEDIA_API", cfg.WikipediaAPI), "/")
+	cfg.MangroveAPI = strings.TrimRight(env("MANGROVE_API", cfg.MangroveAPI), "/")
 	cfg.TTSURL = env("TTS_URL", "")
 	cfg.TrafficURL = env("TRAFFIC_URL", "")
 	cfg.SaysPerIP = num("SAYS_PER_IP", cfg.SaysPerIP)

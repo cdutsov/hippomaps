@@ -325,6 +325,19 @@ const EN = {
   photo: "Photo",
   logo: "Logo",
   fromSite: (site) => `from ${site}`,
+  reviews: "Reviews",
+  nReviews: (n) => (n === 1 ? "1 review" : `${num(n)} reviews`),
+  stars: (n) => `${n} of 5 stars`,
+  reviewWrite: "Write a review",
+  reviewStars: "Stars",
+  reviewText: "Your review",
+  reviewName: "Name (optional)",
+  reviewNote: "Your review goes to Mangrove, where anyone can read it (CC BY 4.0).",
+  reviewSend: "Publish",
+  reviewEmpty: "Choose the stars or write a few words.",
+  reviewDone: "Thank you. Your review is on Mangrove.",
+  reviewTooMany: "Too many reviews. Please try again in an hour.",
+  reviewFailed: "The review was not published. Please try again later.",
   menu: "Menu",
   closeMenu: "Close the menu",
   // the menu of a restaurant: after the menu of the page, which keeps the word on a change of language (setLang writes this
@@ -3548,6 +3561,8 @@ const placeActs = el("div", "lm-actions lm-place-acts"); // Directions when the 
 head.append(title, notes, placeActs);
 const placePic = el("figure", "lm-pic lm-place-pic"); // the photo of a town or region found
 placePic.hidden = true;
+const placeAbout = el("div", "lm-place-about"); // its summary on Wikipedia and reviews (fillPlaceAbout)
+placeAbout.hidden = true;
 // the start (intro): In this area and searches of the map view (ideas at the start, below); on a phone a row of pills
 // right under the search box
 const startBox = el("div", "lm-start");
@@ -3555,7 +3570,7 @@ const startList = el("ul", "lm-start-list");
 const startHead = el("p", "lm-start-head", {}, T.startArea);
 startBox.append(startHead, startList);
 startBox.hidden = true;
-listView.append(startBox, head, placePic, chips, count, results, moreBtn, altChips, query, dl);
+listView.append(startBox, head, placePic, placeAbout, chips, count, results, moreBtn, altChips, query, dl);
 qCopy.addEventListener("click", () => navigator.clipboard?.writeText(qPre.textContent).then(() => {
   qCopy.textContent = T.copied;
   setTimeout(() => { qCopy.textContent = T.copy; }, 1500);
@@ -3589,6 +3604,8 @@ function clear() {
   showDirBtn();
   placePic.hidden = true;
   placePic.innerHTML = "";
+  placeAbout.hidden = true;
+  placeAbout.innerHTML = "";
   state.placeTarget = null;
   state.searchable = false;
   areaBtn.hidden = true;
@@ -3991,6 +4008,9 @@ function show(d, sel) {
     showDirBtn();
     setSheet("peek"); // again: with the buttons
     const id = place.properties.id;
+    if (ABOUT && /^(node|way|relation)\/\d+$/.test(id || "")) {
+      aboutOf(id).then((x) => { if (x && state.answer === d && placeAbout.hidden) fillPlaceAbout(placeAbout, x, id); });
+    }
     if (PICTURES && /^relation\/\d+$/.test(id || "")) {
       picture({}, 500, id).then((pic) => {
         if (pic && state.answer === d) fillPic(placePic, { ...pic, kind: "photo" }, place.properties.name || "");
@@ -4178,6 +4198,115 @@ function placeExtras(id, pic) {
   return extrasOf.get(key);
 }
 // fillPic shows a picture in a figure with its credit and its source linked (Wikimedia Commons, Panoramax, a website)
+// About a place (data-place, /api/about): the summary of its article on Wikipedia in the language of the page, and its
+// reviews on Mangrove (open reviews of places, CC BY 4.0), with their sources. Once per place and language.
+const ABOUT = PLACE ? PLACE.replace(/\/api\/place$/, "/api/about") : "";
+const aboutCache = new Map();
+function aboutOf(id) {
+  const key = `${id}|${LANG}`;
+  if (!aboutCache.has(key)) {
+    aboutCache.set(key, fetch(`${ABOUT}?${new URLSearchParams({ osm: id, lang: /^[a-z]{2,3}$/.test(LANG) ? LANG : "en" })}`)
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((x) => { if (!x) aboutCache.delete(key); return x; }));
+  }
+  return aboutCache.get(key);
+}
+const starsText = (n) => "★".repeat(Math.round(n)) + "☆".repeat(5 - Math.round(n));
+// A review of the place for Mangrove: stars and/or words, a name if one likes; signed on the device (mangrove.js, loaded
+// on the first review) and sent through the server (/api/review). Behind a button, so nobody types into it by mistake.
+const REVIEW = ABOUT ? ABOUT.replace(/\/api\/about$/, "/api/review") : "";
+let mangroveLoading = null;
+function reviewForm(box, x, id) {
+  const wrap = el("div", "lm-review-write");
+  const open = el("button", "lm-chip lm-review-open", { type: "button" }, T.reviewWrite);
+  const form = el("form", "lm-review-form", { novalidate: "", hidden: "" });
+  let stars = 0;
+  const pick = el("div", "lm-review-stars", { role: "radiogroup", "aria-label": T.reviewStars });
+  const starBtns = [1, 2, 3, 4, 5].map((n) => {
+    const b = el("button", "lm-review-star", { type: "button", role: "radio", "aria-checked": "false", "aria-label": T.stars(n) }, "☆");
+    b.addEventListener("click", () => {
+      stars = stars === n ? 0 : n; // the same star again: none
+      starBtns.forEach((o, i) => { o.textContent = i < stars ? "★" : "☆"; o.setAttribute("aria-checked", String(i + 1 === stars)); });
+    });
+    return b;
+  });
+  pick.append(...starBtns);
+  const text = el("textarea", "lm-fb-text lm-review-input", { rows: "4", maxlength: "1000", "aria-label": T.reviewText, placeholder: T.reviewText });
+  const name = el("input", "lm-fb-email lm-review-name", { type: "text", maxlength: "50", autocomplete: "nickname", "aria-label": T.reviewName, placeholder: T.reviewName });
+  name.value = store.get("hm-review-name") || "";
+  const note = el("p", "lm-review-note", {}, T.reviewNote);
+  const send = el("button", "lm-donate-btn lm-review-send", { type: "submit" }, T.reviewSend);
+  const msg = el("p", "lm-review-msg", { role: "status" });
+  form.append(pick, text, name, note, send, msg);
+  open.addEventListener("click", () => { open.hidden = true; form.hidden = false; starBtns[0].focus(); });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    msg.textContent = "";
+    if (!stars && !text.value.trim()) { msg.textContent = T.reviewEmpty; return; }
+    send.disabled = true;
+    try {
+      const m = await (mangroveLoading ||= import("./mangrove.js").catch((err) => { mangroveLoading = null; throw err; }));
+      const keys = await m.keypair(store);
+      const nick = name.value.trim();
+      store.set("hm-review-name", nick);
+      const jwt = await m.sign(keys, m.payload({ sub: x.sub, stars, opinion: text.value, nickname: nick, lang: LANG,
+        clientId: location.protocol === "https:" ? location.origin : "" }));
+      const res = await fetch(REVIEW, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ osm: id, jwt }) });
+      if (res.status === 429) throw new Error("many");
+      if (!res.ok) throw new Error(String(res.status));
+      // the reviews again, with this one (the server asks Mangrove again)
+      for (const k of aboutCache.keys()) if (k.startsWith(`${id}|`)) aboutCache.delete(k);
+      const fresh = await fetch(`${ABOUT}?${new URLSearchParams({ osm: id, lang: /^[a-z]{2,3}$/.test(LANG) ? LANG : "en" })}`, { cache: "reload" })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      fillPlaceAbout(box, fresh || x, id, true);
+    } catch (err) {
+      send.disabled = false;
+      msg.textContent = err.message === "many" ? T.reviewTooMany : T.reviewFailed;
+    }
+  });
+  wrap.append(open, form);
+  return wrap;
+}
+function fillPlaceAbout(box, x, id, done) {
+  box.innerHTML = "";
+  const w = x.wiki;
+  if (w?.text && safeURL(w.url)) {
+    const sec = el("section", "lm-wiki", { lang: w.lang });
+    sec.append(el("p", "", {}, w.text));
+    const src = el("p", "lm-about-src");
+    src.append(el("a", "", { href: safeURL(w.url), target: "_blank", rel: "noopener" }, "Wikipedia"), " · CC BY-SA 4.0");
+    sec.append(src);
+    box.append(sec);
+  }
+  const r = x.reviews;
+  const writable = REVIEW && x.sub && id && window.crypto?.subtle;
+  if ((r?.count && safeURL(r.url)) || writable) {
+    const sec = el("section", "lm-reviews");
+    sec.append(el("h3", "", {}, T.reviews));
+    if (r?.count && safeURL(r.url)) {
+      const sum = el("p", "lm-review-sum");
+      if (r.stars) sum.append(el("span", "lm-stars", { role: "img", "aria-label": T.stars(r.stars) }, starsText(r.stars)), ` ${String(r.stars).replace(".", UI === "en" ? "." : ",")} · `);
+      sum.append(T.nReviews(r.count));
+      sec.append(sum);
+      for (const it of r.items || []) {
+        const one = el("div", "lm-review");
+        const meta = el("p", "lm-review-meta");
+        if (it.stars) meta.append(el("span", "lm-stars", { role: "img", "aria-label": T.stars(it.stars) }, starsText(it.stars)), " ");
+        const when = new Date(`${it.date}T12:00:00Z`);
+        meta.append([it.by, isNaN(when) ? "" : when.toLocaleDateString(LANG, { year: "numeric", month: "short", day: "numeric" })].filter(Boolean).join(" · "));
+        one.append(meta, el("p", "lm-review-text", {}, it.text));
+        sec.append(one);
+      }
+    }
+    if (done) sec.append(el("p", "lm-review-done", { role: "status" }, T.reviewDone));
+    else if (writable) sec.append(reviewForm(box, x, id));
+    const src = el("p", "lm-about-src");
+    src.append(el("a", "", { href: safeURL(r?.url) || "https://mangrove.reviews/", target: "_blank", rel: "noopener nofollow" }, "Mangrove"), " · CC BY 4.0");
+    sec.append(src);
+    box.append(sec);
+  }
+  box.hidden = !box.children.length;
+}
 function fillPic(fig, pic, alt) {
   fig.hidden = false;
   fig.classList.toggle("lm-pic-logo", pic.kind === "logo");
@@ -4414,8 +4543,20 @@ function renderDetail(f) {
   if (t.wheelchair) row(ICON.wheel, el("span", "", {}, `${T.wheelchair}: ${human(t.wheelchair)}`));
   if (t.description) row(ICON.info, el("span", "", {}, t.description));
   const wp = /^([a-z-]{2,12}):(.+)$/.exec(t.wikipedia || "");
-  if (wp) row(ICON.book, el("a", "", { href: `https://${wp[1]}.wikipedia.org/wiki/${encodeURIComponent(wp[2].replace(/ /g, "_"))}`, target: "_blank", rel: "noopener" }, `Wikipedia: ${wp[2]}`));
+  if (wp) row(ICON.book, el("a", "lm-wp-link", { href: `https://${wp[1]}.wikipedia.org/wiki/${encodeURIComponent(wp[2].replace(/ /g, "_"))}`, target: "_blank", rel: "noopener" }, `Wikipedia: ${wp[2]}`));
   if (rows.children.length) detailView.append(rows);
+  // its article on Wikipedia and its reviews (arriving late: before All tags)
+  if (ABOUT && osmId) {
+    aboutOf(osmId).then((x) => {
+      if (!x || state.selected !== f || detailView.querySelector(".lm-place-about")) return;
+      const box = el("div", "lm-place-about");
+      fillPlaceAbout(box, x, osmId);
+      if (box.hidden) return;
+      if (x.wiki) detailView.querySelector(".lm-wp-link")?.closest("li")?.remove(); // the summary links its article
+      const tags = detailView.querySelector(".lm-tags");
+      if (tags) tags.before(box); else detailView.append(box);
+    });
+  }
   // from the website (data-place, arriving late): the menu after Website (later buttons move along, nothing moves down);
   // its opening hours when the place has none, with where they come from
   const placeMore = (x) => {

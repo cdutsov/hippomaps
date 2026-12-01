@@ -12,8 +12,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -53,6 +53,12 @@ type Config struct {
 	UserAgent     string        // for Wikimedia, with a way to reach the operator
 	// PanoramaxAPI: the pictures of streets of Panoramax, for places without a picture (near.go); empty: none
 	PanoramaxAPI string
+	// WikipediaAPI: the REST API of Wikipedia, %s for the language (https://%s.wikipedia.org/api/rest_v1), for the
+	// summaries of places (about.go); empty: none
+	WikipediaAPI string
+	// MangroveAPI: the open reviews of Mangrove (https://api.mangrove.reviews), for the reviews of places (about.go);
+	// empty: none
+	MangroveAPI string
 
 	RoutingURL   string // Valhalla, for directions; empty: no directions
 	ElevationURL string // the elevation API of overpass.ch, for height profiles of routes by bike and on foot
@@ -105,7 +111,8 @@ func DefaultConfig() Config {
 		WikidataAPI: "https://www.wikidata.org/w/api.php", CommonsAPI: "https://commons.wikimedia.org/w/api.php",
 		ThumbHosts: []string{"upload.wikimedia.org", "thumb.wikimedia.org"}, UserAgent: "hippomaps (+https://gitlab.com/cdutsov/hippomaps)",
 		RoutesPerIP: 120, RouteWindow: 10 * time.Minute, ElevationURL: "https://api.overpass.ch", SaysPerIP: 600, SearchesPerIP: 100,
-		StripeAPI: "https://api.stripe.com", ServiceWorker: true, PanoramaxAPI: "https://api.panoramax.xyz", Log: slog.Default(),
+		StripeAPI: "https://api.stripe.com", ServiceWorker: true, PanoramaxAPI: "https://api.panoramax.xyz", WikipediaAPI: "https://%s.wikipedia.org/api/rest_v1",
+		MangroveAPI: "https://api.mangrove.reviews", Log: slog.Default(),
 	}
 }
 
@@ -140,7 +147,7 @@ type Server struct {
 
 	routeClient *http.Client
 	routesPerIP *window
-	reachPerIP  *window // reachable areas (reach.go): apart from directions, so a pin dragged about leaves them
+	reachPerIP  *window       // reachable areas (reach.go): apart from directions, so a pin dragged about leaves them
 	routeCalls  chan struct{} // calls to Valhalla at once
 	saysPerIP   *window
 	sayCalls    chan struct{} // calls to the text-to-speech server at once
@@ -166,10 +173,12 @@ type Server struct {
 	sendMail      func(to string, msg []byte) error
 	mailRetry     time.Duration // the wait before the second try, twice that before the third
 
-	siteClient  *http.Client // the websites of places and pictures of the web (site.go): public addresses only
-	places      *placeState  // more about places: answers and pictures kept (place.go)
-	placesPerIP *window
-	placeCalls  chan struct{} // places looked up at once
+	siteClient   *http.Client // the websites of places and pictures of the web (site.go): public addresses only
+	places       *placeState  // more about places: answers and pictures kept (place.go)
+	placesPerIP  *window
+	placeCalls   chan struct{} // places looked up at once
+	abouts       *aboutState   // summaries of Wikipedia and reviews kept (about.go)
+	reviewsPerIP *window       // reviews written (review.go)
 }
 
 // New makes the server.
@@ -183,8 +192,8 @@ func New(cfg Config) *Server {
 		transitPerIP: newWindow(300, 10*time.Minute), transitCalls: make(chan struct{}, 2),
 		searchesPerIP: newWindow(cfg.SearchesPerIP, cfg.RouteWindow), queriesPerIP: newWindow(cfg.SearchesPerIP, cfg.RouteWindow), herePerIP: newWindow(3*cfg.SearchesPerIP, cfg.RouteWindow),
 		donatesPerIP: newWindow(10, 10*time.Minute), siteClient: newSiteClient(publicDial),
-		places: newPlaceState(), placesPerIP: placeWindow(cfg), placeCalls: make(chan struct{}, 4),
-		feedbackPerIP: newWindow(feedbackPerHour, time.Hour), mailRetry: time.Minute}
+		places: newPlaceState(), abouts: newAboutState(), placesPerIP: placeWindow(cfg), placeCalls: make(chan struct{}, 4),
+		feedbackPerIP: newWindow(feedbackPerHour, time.Hour), reviewsPerIP: newWindow(reviewsPerHour, time.Hour), mailRetry: time.Minute}
 	s.sendMail = s.smtpSend
 	if s.mailOn() {
 		s.mails = make(chan Feedback, 100)
@@ -244,6 +253,11 @@ func New(cfg Config) *Server {
 	if s.placeExtras() { // more about a place: its website, free pictures near it (place.go)
 		s.mux.HandleFunc("GET "+base+"/api/place", s.place)
 		s.mux.HandleFunc("GET "+base+"/api/place/picture", s.placePicture)
+		// its article on Wikipedia and its reviews on Mangrove (about.go)
+		s.mux.HandleFunc("GET "+base+"/api/about", s.about)
+		if s.cfg.MangroveAPI != "" {
+			s.mux.HandleFunc("POST "+base+"/api/review", s.review)
+		}
 	}
 	// the names of the kinds of POIs of the tiles, for their popups (kinds.go)
 	s.mux.HandleFunc("GET "+base+"/api/kinds", s.kinds)
@@ -612,6 +626,21 @@ func (m *memo) get(k string) ([]byte, bool) {
 		return nil, false
 	}
 	return it.v, true
+}
+
+func (m *memo) drop(k string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if it, ok := m.items[k]; ok {
+		m.size -= len(it.v) + len(k)
+		delete(m.items, k)
+		for i, o := range m.order {
+			if o == k {
+				m.order = append(m.order[:i], m.order[i+1:]...)
+				break
+			}
+		}
+	}
 }
 
 func (m *memo) put(k string, v []byte) {

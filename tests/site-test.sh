@@ -172,6 +172,23 @@ if grep -q "data-place=" "$TMP/page"; then
 	else
 		ko "a restaurant: HTTP $code"
 	fi
+	# about a place: the summary of Zürich on the German Wikipedia (the town has no reviews); a bad language
+	code=$(get "$PAGE/api/about?osm=relation/1682248&lang=de")
+	wl=$(jq -r '.wiki.url // empty' "$TMP/b" 2>/dev/null)
+	rv=$(jq -r '.reviews // empty' "$TMP/b" 2>/dev/null)
+	sub=$(jq -r '.sub // empty' "$TMP/b" 2>/dev/null)
+	if [[ $code == 200 && $wl == https://de.wikipedia.org/wiki/* && -z $rv && -z $sub ]]; then
+		ok "about Zürich: its article on Wikipedia"
+	elif [[ $code == 200 && -z $wl ]]; then
+		echo "  SKIP  Wikipedia did not answer ($(head -c 200 "$TMP/b"))"
+	else
+		ko "about Zürich: HTTP $code $(head -c 200 "$TMP/b")"
+	fi
+	code=$(get "$PAGE/api/about?osm=node/1&lang=../x")
+	[[ $code == 400 ]] && ok "about a place in a bad language: 400" || ko "about a place in a bad language: HTTP $code"
+	# a review that is not signed: refused here, nothing goes to Mangrove
+	code=$(get -X POST -H 'Content-Type: application/json' --data '{"osm":"node/4035680910","jwt":"a.b.c"}' "$PAGE/api/review")
+	[[ $code == 400 && $(jq -r .error "$TMP/b" 2>/dev/null) == jwt ]] && ok "a review not signed: 400" || ko "a review not signed: HTTP $code $(head -c 200 "$TMP/b")"
 fi
 
 echo "Directions"
@@ -378,7 +395,7 @@ if grep -q "data-traffic=" "$TMP/page"; then
 else
 	echo "  SKIP  no traffic (TRAFFIC_URL not set)"
 fi
-for f in avatar.js i18n.js wmm.js vendor/three-0.170.0/three.module.min.js; do
+for f in avatar.js i18n.js mangrove.js wmm.js vendor/three-0.170.0/three.module.min.js; do
 	code=$(get "$PAGE/static/$f")
 	[[ $code == 200 ]] && ok "$f" || ko "$f: HTTP $code"
 done

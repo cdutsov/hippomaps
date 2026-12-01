@@ -7,6 +7,11 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ### Added
 
+- The page of a place and the card of a town or region found show the summary of its article on Wikipedia, in the
+  language of the page when Wikipedia has it, and the reviews of the place on Mangrove (open reviews, CC BY 4.0): the
+  mean rating, the count and the three latest opinions. `api/about?osm=node/1&lang=de` gives both.
+- Write a review of a place (stars, words, a name if you like) under Reviews on its page. It goes to Mangrove, signed
+  with a key kept on the device, through `api/review`, which checks the signature and that it names the place.
 - Traffic lights beside a route by car, from zoom 13 and in navigation: one per junction, only those for the way the
   route goes. The time of a route by car counts 17 s per traffic light on roads without live speeds.
 - A search for a way opens Directions with its start and destination, in the language of the search ("da Ravenna a

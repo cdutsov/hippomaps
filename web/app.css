@@ -137,6 +137,28 @@ button { font: inherit; color: inherit; }
 .lm-row-icon { color: var(--accent); flex: none; display: grid; padding-top: .1rem; }
 .lm-hours { display: flex; flex-direction: column; }
 .lm-hours .lm-hours-src { color: var(--muted); font-size: .8rem; }
+/* about a place: its summary on Wikipedia, its reviews */
+.lm-place-about { border-bottom: 1px solid var(--line); }
+.lm-place-about section { padding: .6rem 1rem; }
+.lm-place-about section + section { border-top: 1px solid var(--line); }
+.lm-place-about p { margin: 0 0 .4rem; line-height: 1.45; }
+.lm-place-about h3 { font-size: 1rem; margin: 0 0 .3rem; }
+.lm-place-about .lm-about-src { font-size: .78rem; color: var(--muted); margin: 0; }
+.lm-place-about .lm-stars { color: #e0a100; letter-spacing: .05em; }
+.lm-place-about .lm-review { margin: .5rem 0; }
+.lm-place-about .lm-review-meta { font-size: .8rem; color: var(--muted); margin: 0 0 .15rem; }
+.lm-place-about .lm-review-text { white-space: pre-line; overflow-wrap: anywhere; }
+.lm-place-about .lm-review-write { margin: .5rem 0 .6rem; }
+.lm-place-about .lm-review-form { display: flex; flex-direction: column; gap: .55rem; }
+.lm-place-about .lm-review-form[hidden] { display: none; }
+.lm-place-about .lm-review-stars { display: flex; gap: .1rem; }
+.lm-place-about .lm-review-star { border: 0; background: none; padding: .1rem .15rem; font-size: 1.7rem; line-height: 1; color: #e0a100; cursor: pointer; }
+.lm-place-about .lm-review-star:focus-visible { outline: 2px solid var(--accent); border-radius: 6px; }
+.lm-place-about .lm-review-input { min-height: 5.5rem; }
+.lm-place-about .lm-review-note { font-size: .78rem; color: var(--muted); margin: 0; }
+.lm-place-about .lm-review-send { align-self: flex-start; padding: .45rem 1.4rem; }
+.lm-place-about .lm-review-msg:empty { display: none; }
+.lm-place-about .lm-review-done { font-weight: 600; }
 .lm-tags { margin: .6rem 1rem; font-size: .85rem; }
 .lm-tags summary { cursor: pointer; color: var(--muted); }
 .lm-tags dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem; margin: .5rem 0 0; }

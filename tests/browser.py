@@ -33,7 +33,7 @@ directions in their field, the panel at the height of its state when the keyboar
 focus at the start on a phone, with it on a computer (no list until a click); a place written in the search moved to the
 destination by Directions; the dot of the location and the map on it following the visitor; a route on a small phone with
 car, bike and walk and Start in view; the POIs of every kind with a name at the largest zooms; the popup of a POI (under the
-mouse, clicked, tapped on a phone); the picture and menu of a restaurant from its website (its page, its card when found by name); fewer places at the middle zooms; the start: searches of the map view, no sentence above them (a river of
+mouse, clicked, tapped on a phone); the picture and menu of a restaurant from its website (its page, its card when found by name); the summary of a town on Wikipedia on its card, the reviews of a restaurant from Mangrove on its page, a review written there (signed, not sent); fewer places at the middle zooms; the start: searches of the map view, no sentence above them (a river of
 Zurich in them, a row under the box on a phone, a list on a computer, in German too), one tapped searches; the location blocked (the button says so, Directions asks for the start, the last location forgotten); the map
 on the visitor staying for directions and for a search; the back button of the browser (a result, the list, the start) and forward; the compass of
 the app for Android (a stand-in): the cone at the dot, the map turning with the phone from the button of the location and on the dot as it moves,
@@ -2042,6 +2042,53 @@ try:
         card = wait("document.querySelector('.lm-place-pic:not([hidden]) img')?.naturalWidth > 0", 20) if pic else True
         acts = js("[...document.querySelectorAll('.lm-place-acts > *')].map((e) => e.textContent.trim()).join('|')") or ""
         check(card and "Website" in acts and ("Menu" in acts) == bool(ans.get("menu")), f"a restaurant found by its name: its picture, Website and menu on its card ({acts})")
+    # about a place (data-place, api/about): Zürich found by its name shows the summary of its article on Wikipedia with
+    # the link; the page of Himalaya (a restaurant in Zurich with reviews on Mangrove) shows what the server answers:
+    # the number of reviews, the latest opinion and the link to them
+    if js("!!document.getElementById('app').dataset.place"):
+        fresh(URL + "/?q=Z%C3%BCrich", "window.hmMap?.loaded() && document.querySelector('.lm-place-acts')?.children.length >= 2")
+        wiki = wait("document.querySelector('.lm-place-about:not([hidden]) .lm-wiki p')?.textContent.length > 20", 20)
+        wlink = js("document.querySelector('.lm-place-about .lm-wiki a')?.href || ''")
+        check(wiki and wlink.startswith("https://en.wikipedia.org/wiki/"), f"Zürich found by its name: its summary on Wikipedia ({wlink or 'none'})")
+        ans = json.loads(js("fetch(document.getElementById('app').dataset.place.replace(/place$/, 'about') + '?osm=node/4035680910&lang=en').then((r) => r.text())") or "{}")
+        rv = ans.get("reviews")
+        fresh(URL + "/?q=restaurants&sel=node%2F4035680910#map=18/47.38309/8.53291", "window.hmMap?.loaded() && !document.querySelector('.lm-detail').hidden")
+        if rv:
+            shown = wait("!!document.querySelector('.lm-detail .lm-reviews .lm-review-text')", 20)
+            got = js("JSON.stringify([document.querySelector('.lm-detail .lm-review-sum')?.textContent || '', document.querySelector('.lm-detail .lm-review-text')?.textContent || '', document.querySelector('.lm-detail .lm-reviews .lm-about-src a')?.href || ''])")
+            got = json.loads(got or '["","",""]')
+            check(shown and f"{rv['count']} review" in got[0] and got[1] == rv["items"][0]["text"] and got[2] == rv["url"],
+                  f"the page of a restaurant: its reviews from Mangrove ({got[0]}, {got[2][:60]})")
+        else:
+            time.sleep(3)
+            check(not js("!!document.querySelector('.lm-detail .lm-review-text')"), "the page of a restaurant without reviews on Mangrove: no reviews")
+        # a review written there: nothing without stars or words; then 4 stars and words, signed on the device for the
+        # subject the server gives, with the key the page keeps. The POST to api/review is answered in the page (fetch
+        # replaced), so no review goes to Mangrove.
+        opened = wait("!!document.querySelector('.lm-detail .lm-review-open')", 20)
+        js("""(() => { window.hmReviewSent = null; const f = window.fetch;
+          window.fetch = function (u, o) { if (String(u).includes('/api/review')) { hmReviewSent = JSON.parse(o.body); return Promise.resolve(new Response(null, { status: 204 })); }
+            return f.call(this, u, o); };
+          document.querySelector('.lm-detail .lm-review-open').click();
+          document.querySelector('.lm-detail .lm-review-send').click(); })()""")
+        empty = js("document.querySelector('.lm-detail .lm-review-msg')?.textContent || ''")
+        js("""(() => { const d = document.querySelector('.lm-detail'); d.querySelectorAll('.lm-review-star')[3].click();
+          d.querySelector('.lm-review-input').value = 'Test, not sent.'; d.querySelector('.lm-review-name').value = 'Tester';
+          d.querySelector('.lm-review-send').click(); })()""")
+        sent = wait("!!window.hmReviewSent && !!document.querySelector('.lm-detail .lm-review-done')", 20)
+        got = json.loads(js("""(async () => { const s = window.hmReviewSent; if (!s) return '{}';
+          const [h, b, g] = s.jwt.split('.'), dec = (x) => Uint8Array.from(atob(x.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+          const head = JSON.parse(new TextDecoder().decode(dec(h))), body = JSON.parse(new TextDecoder().decode(dec(b)));
+          const spki = dec(head.kid.replace(/-----[A-Z ]+-----/g, ''));
+          const pub = await crypto.subtle.importKey('spki', spki, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+          const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, dec(g), new TextEncoder().encode(h + '.' + b));
+          const kept = JSON.parse(localStorage.getItem('hm-mangrove-key') || '{}');
+          return JSON.stringify({ osm: s.osm, ok, body, kept: kept.metadata, form: !!document.querySelector('.lm-detail .lm-review-form') }); })()""") or "{}")
+        body = got.get("body", {})
+        check(opened and empty == "Choose the stars or write a few words." and sent and got.get("ok") and got.get("osm") == "node/4035680910"
+              and body.get("sub") == ans.get("sub") and body.get("rating") == 75 and body.get("opinion") == "Test, not sent."
+              and body.get("metadata", {}).get("nickname") == "Tester" and got.get("kept") == "Mangrove private key" and not got.get("form"),
+              f"a review written on the page of a restaurant: signed for its subject, sent to api/review ({empty}, {got})")
     panel = ("JSON.stringify([!document.querySelector('.lm-listview').hidden, !document.querySelector('.lm-detail').hidden, !document.querySelector('.lm-start').hidden,"
              " document.querySelector('.lm-input').value, location.search, document.querySelectorAll('.lm-listview .lm-results .lm-card').length])")
 
