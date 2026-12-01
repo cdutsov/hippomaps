@@ -2064,7 +2064,7 @@ try:
         check(False, "a POI with a name in Zurich at zoom 18 on a phone")
     # more about a place from its website and free pictures near it (data-place): the page of Ristorante Italia (Zurich) shows
     # what the server answers (the site may change): its picture with its source linked, Menu after Website; found by its
-    # name, the same on its card
+    # name and street (one hit: "Italia" alone names more restaurants in Zurich), the same on its card
     if js("!!document.getElementById('app').dataset.place"):
         ans = json.loads(js("fetch(document.getElementById('app').dataset.place + '?osm=node/327453260&pic=1').then((r) => r.text())") or "{}")
         fresh(URL + "/?q=restaurants&sel=node%2F327453260#map=18/47.37637/8.52929", "window.hmMap?.loaded() && !document.querySelector('.lm-detail').hidden")
@@ -2077,7 +2077,7 @@ try:
         after = js("document.querySelector('.lm-detail [data-t=foodMenu]')?.closest('a')?.previousElementSibling?.textContent.trim() || ''")
         check(shown and (not pic or link == pic["page"]) and menu == ans.get("menu", "") and (not menu or after == "Website"),
               f"the page of a restaurant: the picture and menu of its website, or near it ({ans.get('site')}, {pic and pic['source']}, {menu or 'no menu'}, the server: {ans.get('menu') or 'no menu'})")
-        fresh(URL + "/?q=" + urllib.parse.quote("Ristorante Italia Zürich") + "#map=16/47.3763/8.5293", "window.hmMap?.loaded() && document.querySelector('.lm-place-acts')?.children.length >= 2")
+        fresh(URL + "/?q=" + urllib.parse.quote("Ristorante Italia Zeughausstrasse") + "#map=16/47.3763/8.5293", "window.hmMap?.loaded() && document.querySelector('.lm-place-acts')?.children.length >= 2")
         card = wait("document.querySelector('.lm-place-pic:not([hidden]) img')?.naturalWidth > 0", 20) if pic else True
         acts = js("[...document.querySelectorAll('.lm-place-acts > *')].map((e) => e.textContent.trim()).join('|')") or ""
         check(card and "Website" in acts and ("Menu" in acts) == bool(ans.get("menu")), f"a restaurant found by its name: its picture, Website and menu on its card ({acts})")
