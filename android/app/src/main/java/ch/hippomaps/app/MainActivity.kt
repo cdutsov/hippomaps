@@ -2,6 +2,7 @@ package ch.hippomaps.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,12 +15,14 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -84,6 +87,24 @@ class MainActivity : ComponentActivity() {
     private var dark = false
     private val wakeLocks = mutableSetOf<Int>()
     private var webGone = false // the renderer crashed or was killed: the WebView is destroyed
+
+    private var pendingFiles: ValueCallback<Array<Uri>>? = null
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val selected = if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val clip = data.clipData
+            if (clip == null) listOfNotNull(data.data)
+            else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        } else {
+            emptyList()
+        }
+        val readable = selected.filter { uri ->
+            uri.scheme == "content" && uri.authority != null &&
+                checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+        finishFileSelection(readable.takeIf { it.isNotEmpty() }?.toTypedArray())
+    }
 
     private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
     // Android shows one permission dialog at a time; a second request meanwhile comes back denied
@@ -248,6 +269,7 @@ class MainActivity : ComponentActivity() {
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 if (webGone) return true
                 webGone = true
+                finishFileSelection(null)
                 // the new activity opens the page that was shown
                 view.url?.let { Uri.parse(it) }?.takeIf { isOurs(it) }?.let { intent = Intent(intent).setData(it) }
                 root.removeView(view)
@@ -262,6 +284,33 @@ class MainActivity : ComponentActivity() {
         }
 
         web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams,
+            ): Boolean {
+                if (!isOurs(view.url?.let(Uri::parse)) || pendingFiles != null ||
+                    (params.mode != FileChooserParams.MODE_OPEN && params.mode != FileChooserParams.MODE_OPEN_MULTIPLE)
+                ) {
+                    callback.onReceiveValue(null)
+                    return true
+                }
+
+                val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    // Takeout files may be reported as generic binary data by document providers.
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                }
+                pendingFiles = callback
+                try {
+                    pickFiles.launch(picker)
+                } catch (_: ActivityNotFoundException) {
+                    finishFileSelection(null)
+                }
+                return true
+            }
+
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
                 if (!isOurs(Uri.parse(origin))) {
                     callback.invoke(origin, false, false)
@@ -285,6 +334,12 @@ class MainActivity : ComponentActivity() {
         }
 
         web.setDownloadListener { url, _, _, _, _ -> openOutside(Uri.parse(url)) }
+    }
+
+    private fun finishFileSelection(files: Array<Uri>?) {
+        val callback = pendingFiles
+        pendingFiles = null
+        callback?.onReceiveValue(files)
     }
 
     // ---------------------------------------------------------------- messages from the page
@@ -595,6 +650,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        finishFileSelection(null)
         feed.stop()
         compass.stop()
         NavigationService.onStopRequested = null

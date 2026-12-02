@@ -69,7 +69,7 @@ The page and the app talk through a script injected at document start, for https
 only (`app/src/main/assets/bridge.js`, `WebViewCompat.addWebMessageListener`). The user agent ends
 in `hippomaps-android/<version>`.
 
-Package `ch.hippomaps.app`, version 1.4.1 (code 6), minSdk 26 (Android 8), targetSdk 36. Kotlin, one activity
+Package `ch.hippomaps.app`, version 1.4.2 (code 7), minSdk 26 (Android 8), targetSdk 36. Kotlin, one activity
 (`MainActivity.kt`) and one service, AndroidX core, activity, webkit and
 splashscreen.
 

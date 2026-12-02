@@ -1,0 +1,1 @@
+Import saved places from Google Maps. The Android file picker opens for Google Takeout ZIP archives and extracted files.

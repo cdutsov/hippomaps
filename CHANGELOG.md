@@ -5,6 +5,8 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ## Unreleased
 
+## 1.4.2 (2026-12-02)
+
 ### Added
 
 - Import from Google Maps, in More options of the menu: open the .zip of Google Takeout, or the files in it. Home, work,
@@ -94,6 +96,7 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ### Fixed
 
+- On Android, the Google Maps import button opens the system file picker for a Google Takeout ZIP or its extracted files.
 - Safari on the iPhone: with the keyboard open, the panel and its search bar no longer scroll off the top of the
   screen; the page fits the part of the screen above the keyboard.
 - A search for places open at a time ("bakeries open on Sunday") said it in English on a page in German, French or

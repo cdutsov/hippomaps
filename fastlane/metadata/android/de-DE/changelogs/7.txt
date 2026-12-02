@@ -1,0 +1,1 @@
+Gespeicherte Orte aus Google Maps importieren. Die Android-Dateiauswahl öffnet sich für ZIP-Archive aus Google Takeout und entpackte Dateien.

@@ -7180,17 +7180,20 @@ function navUpdate(p, rawPos, off = false) {
   // the camera and the sprite
   // off the route: the real position, and the heading of the device when it has one
   const at = off ? rawPos : p.ll, heading = off && rawPos.heading != null ? rawPos.heading : p.heading;
-  nav.avatar?.set(at, heading, nav.sim ? 480 : 900, nav.speed || 0);
-  nav.at = at;
-  nav.heading = heading;
+  navPosition(at, heading);
   nav.along = p.along;
   navDayNight(p, at);
   if (nav.elev) nav.elev.mark((p.along / (total || 1)) * nav.elev.km);
+  drawNavLine(p);
+  if (nav.sim && left <= cfg.arrive) navArrive(); // with real fixes onFix decides (arrivedNow)
+}
+function navPosition(at, heading) {
+  nav.avatar?.set(at, heading, nav.sim ? 480 : 900, nav.speed || 0);
+  nav.at = at;
+  nav.heading = heading;
   if (nav.follow) {
     map.easeTo({ center: at, bearing: heading, pitch: NAV_PITCH, zoom: navZoom(at), padding: navPad(), duration: nav.sim ? 480 : 900, easing: (t) => t });
   }
-  drawNavLine(p);
-  if (nav.sim && left <= cfg.arrive) navArrive(); // with real fixes onFix decides (arrivedNow)
 }
 // distance in metres between two points near each other
 const metres = (a, b) => {
@@ -7378,6 +7381,8 @@ function checkFix() {
   if (Date.now() - nav.fixT > GPS_LOST_S * 1000) gpsLost(true);
 }
 document.addEventListener("visibilitychange", () => { if (nav.fixT != null) nav.fixT = Date.now(); });
+const headingGap = (a, b) => Math.abs((((a - b) % 360 + 540) % 360) - 180);
+const REVERSE_HEADING = 120;
 // a fix of the location: on the line, or off it (then, a few times running, a new route)
 function onFix(pos) {
   if (!nav.on || nav.arrived) return;
@@ -7385,13 +7390,36 @@ function onFix(pos) {
   nav.fixT = Date.now();
   gpsLost(false);
   const ll = [pos.coords.longitude, pos.coords.latitude];
-  const first = nav.first; // the first fix on a new route counts as on it: the route starts at the road nearest to it
+  const first = nav.first;
   const p = snap(ll, first);
   nav.first = false;
   const cfg = NAV[route.mode], acc = Math.min(pos.coords.accuracy || 0, cfg.acc);
   const h = pos.coords.heading;
-  const moving = h != null && !Number.isNaN(h) && pos.coords.speed > 1 ? h : null;
-  const turn = moving == null ? 0 : Math.abs(((moving - p.heading + 540) % 360) - 180);
+  const moving = Number.isFinite(h) && pos.coords.speed > 1 ? h : null;
+  const turn = moving == null ? 0 : headingGap(moving, p.heading);
+  // A car can travel against the route on the same road, even at the first fix or close to the destination.
+  const driving = moving != null && pos.coords.speed > 2;
+  const reverse = route.mode === "car" && (driving ? turn >= REVERSE_HEADING : nav.reverse);
+  if (reverse) {
+    if (!nav.reverse) {
+      hush();
+      navBanner.innerHTML = "";
+      navBanner.append(el("div", "lm-nav-text lm-nav-instr", {}, T.rerouting));
+      navSign.hidden = navThen.hidden = navLanes.hidden = navLimit.hidden = true;
+      setSource("turns", empty);
+      nav.turnsKey = nav.lineAt = null;
+    }
+    nav.reverse = true;
+    nav.speed = pos.coords.speed;
+    navPosition(ll, moving ?? nav.heading);
+    nav.off++;
+    if (driving && (first || nav.off >= cfg.fixes) && !nav.rerouting) {
+      ll.heading = moving;
+      reroute(ll);
+    }
+    return;
+  }
+  nav.reverse = false;
   const away = cfg.away && moving != null && pos.coords.speed > 2 && turn >= 60 && p.dist > (cfg.off + acc) / 2;
   const off = !first && (p.dist > cfg.off + acc || away);
   if (!first && arrivedNow(p, ll, pos, acc, !off)) {
@@ -7428,6 +7456,8 @@ async function reroute(ll, stops = null, { quiet = false } = {}) {
     }
     return;
   }
+  const trip = nav.trip;
+  let loaded = false;
   nav.rerouting = nav.routing = true;
   if (!quiet) navBanner.querySelector(".lm-nav-instr")?.replaceChildren(T.rerouting);
   const via = stops || nav.stops.filter((x) => x.i > nav.idx && x.ll && !x.done).map(({ ll, label }) => ({ ll, label }));
@@ -7435,10 +7465,16 @@ async function reroute(ll, stops = null, { quiet = false } = {}) {
     const q = new URLSearchParams({ from: `${ll[1].toFixed(5)},${ll[0].toFixed(5)}`, to: `${route.to.ll[1].toFixed(5)},${route.to.ll[0].toFixed(5)}`, mode: route.mode, lang: STEP_LANG });
     for (const x of via) q.append("via", `${x.ll[1].toFixed(5)},${x.ll[0].toFixed(5)}`);
     // the way the traveller is going: no new route that starts with turning round (by car)
-    if (ll.heading != null) q.set("heading", String(Math.round((ll.heading + 360) % 360)));
+    if (ll.heading != null) q.set("heading", String((Math.round(ll.heading) + 360) % 360));
     const r = await fetch(`${ROUTE}?${q}`);
     const d = await r.json();
-    if (r.ok && nav.on && !nav.arrived) {
+    // Valhalla can fall back to edges that failed the heading filter.
+    const start = r.ok && d.line.find((p) => metres(p, d.line[0]) >= 0.5);
+    const backwards = route.mode === "car" && ll.heading != null && start
+      && headingGap(ll.heading, bearingOf(d.line[0], start)) >= REVERSE_HEADING;
+    if (r.ok && !backwards && nav.on && !nav.arrived && nav.trip === trip) {
+      loaded = true;
+      nav.reverse = false;
       d.via = via;
       navLoad(d);
       preSayAll(d.steps);
@@ -7446,12 +7482,16 @@ async function reroute(ll, stops = null, { quiet = false } = {}) {
       nav.first = true;
       // "Route recalculated", then the first instruction of the new route
       nav.spoken.add("0");
-      if (!quiet) speak([own("rerouted"), d.steps[0]?.pre || d.steps[0]?.text]);
       if (nav.lastFix) onFix(nav.lastFix); // the banner at once, not at the next fix
+      if (!quiet && !nav.reverse) speak([own("rerouted"), d.steps[0]?.pre || d.steps[0]?.text]);
     }
   } catch {}
+  if (nav.trip !== trip) return;
   nav.routing = false;
-  setTimeout(() => { nav.rerouting = false; }, 10e3); // not more often than every 10 s
+  if (!loaded && !quiet && nav.on && nav.reverse) {
+    navBanner.querySelector(".lm-nav-instr")?.replaceChildren(T.routeFailed);
+  }
+  setTimeout(() => { if (nav.trip === trip) nav.rerouting = false; }, 10e3); // not more often than every 10 s
 }
 // All of it at once, in the tap: with a wait in it (for the screen lock, say), an End tapped meanwhile would be
 // followed by the watch of the location and the timers of a navigation that is over, and nothing would stop them
@@ -7477,6 +7517,7 @@ function navStart(sim) {
   nav.follow = true;
   nav.arrived = false;
   nav.first = true;
+  nav.reverse = nav.routing = nav.rerouting = false;
   nav.fixT = null;
   nav.lastFix = null;
   navLoad(route.answer);

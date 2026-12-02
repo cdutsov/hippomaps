@@ -53,3 +53,84 @@ test("no screen lock in this browser: nothing kept", async () => {
   await keepAwake(nav, undefined)();
   assert.equal(nav.lock, null);
 });
+
+function navigation() {
+  const block = (marker) => {
+    const start = src.indexOf(marker);
+    return src.slice(start, src.indexOf("\n}", start) + 2);
+  };
+  const nav = { on: true, first: true, off: 0, cum: [0, 1000], stops: [], spoken: new Set() };
+  const route = { mode: "car", to: { ll: [8.19, 47.49] } };
+  const updates = [], requests = [], announcements = [];
+  const banner = { append() {}, querySelector: () => ({ replaceChildren() {} }) };
+  let reply;
+  const respond = (line) => { reply = { line, steps: [{ text: "Drive" }] }; };
+  const onFix = new Function("nav", "route", "updates", "announcements", "navBanner", "fetch", `
+    const NAV = { car: { acc: 60, off: 45, fixes: 3, reach: 50, away: true } };
+    const net = {}, T = {}, navSign = {}, navThen = {}, navLanes = {}, navLimit = {};
+    const empty = {}, ROUTE = "/api/route", STEP_LANG = "en";
+    const snap = () => ({ heading: nav.d?.line.at(-1)[1] < nav.d?.line[0][1] ? 180 : 0, dist: 0, along: 990 });
+    const gpsLost = () => {}, arrivedNow = () => false, navUpdate = () => updates.push("guidance");
+    const el = () => {}, hush = () => {}, setSource = () => {}, setTimeout = () => {};
+    const navPosition = (ll, heading) => { nav.heading = heading; };
+    const navLoad = (d) => { nav.d = d; };
+    const preSayAll = () => {}, cacheRoute = () => {};
+    const own = (s) => s, speak = (s) => announcements.push(s);
+    ${block("const M = 111320;")};
+    ${block("const metres =")};
+    ${block("const headingGap =")};
+    ${block("async function reroute(")}
+    return onFix;
+  `)(nav, route, updates, announcements, banner, async (url) => {
+    requests.push(new URL(url, "https://example.test"));
+    return { ok: true, json: async () => reply };
+  });
+  const fix = (heading, speed = 10) => onFix({ coords: { latitude: 47.48, longitude: 8.20, heading, speed, accuracy: 5 } });
+  return { nav, updates, requests, announcements, respond, fix };
+}
+
+test("a southbound start on a northbound car route reroutes before giving guidance", async () => {
+  const n = navigation();
+  n.respond([[8.20, 47.48], [8.20, 47.48], [8.20, 47.47]]);
+  n.fix(180);
+  assert.equal(n.requests[0].searchParams.get("heading"), "180");
+  assert.deepEqual(n.updates, []);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(n.nav.reverse, false);
+  assert.deepEqual(n.updates, ["guidance"]);
+  assert.equal(n.announcements.length, 1);
+});
+
+test("a reroute that still starts northbound keeps wrong-way guidance paused", async () => {
+  const n = navigation();
+  n.respond([[8.20, 47.48], [8.20, 47.49]]);
+  n.fix(180);
+  await Promise.resolve();
+  await Promise.resolve();
+  n.fix(null, 0);
+  assert.equal(n.nav.reverse, true);
+  assert.equal(n.nav.d, undefined);
+  assert.deepEqual(n.updates, []);
+  assert.deepEqual(n.announcements, []);
+});
+
+test("an aligned or stationary first fix keeps the planned route", () => {
+  for (const [heading, speed] of [[359, 10], [180, 0]]) {
+    const n = navigation();
+    n.fix(heading, speed);
+    assert.deepEqual(n.updates, ["guidance"]);
+    assert.deepEqual(n.requests, []);
+  }
+});
+
+test("turning back while still on the route triggers recalculation after three fixes", () => {
+  const n = navigation();
+  n.fix(0);
+  n.fix(180);
+  n.fix(180);
+  assert.deepEqual(n.requests, []);
+  n.fix(180);
+  assert.equal(n.requests[0].searchParams.get("heading"), "180");
+  assert.deepEqual(n.updates, ["guidance"]);
+});
