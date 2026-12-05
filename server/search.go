@@ -46,12 +46,13 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	// without more of it the answer of a search that took longer is cut off
 	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(90 * time.Second))
 	rest := r.PathValue("rest")
-	if s.cfg.SearchTranslateURL != "" && (rest == "query" || rest == "search") {
-		if s.searchTranslated(ctx, w, r, rest) {
-			return
-		}
+	// Raw Overpass execution cannot supply the search engine's full map
+	// results, including outlines, geometry conversion and result limits.
+	if s.cfg.SearchTranslateURL != "" && rest == "query" {
+		s.searchPreview(ctx, w, r)
+		return
 	}
-	u := s.cfg.SearchUpstream + "/" + r.PathValue("rest")
+	u := s.cfg.SearchUpstream + "/" + rest
 	if r.URL.RawQuery != "" {
 		u += "?" + r.URL.RawQuery
 	}
@@ -85,7 +86,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(resp.StatusCode)
-		w.Write(translate(body, r.PathValue("rest"), lang))
+		w.Write(translate(body, rest, lang))
 		return
 	}
 	w.WriteHeader(resp.StatusCode)

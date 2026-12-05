@@ -65,7 +65,7 @@ type Config struct {
 	ElevationKey       string // a key for it (a maps key does not do); empty: no height profiles
 	OverpassURL        string // explicit interpreter endpoint; empty uses the elevation API host
 	OverpassKey        string // optional key for the explicit interpreter endpoint
-	SearchTranslateURL string // optional authenticated natural-language API
+	SearchTranslateURL string // optional authenticated search preview API
 	RoutesPerIP        int    // directions a visitor gets in RouteWindow
 	// JourneyURL: MOTIS, for journeys by public transport (journey.go); empty: none. The walks to the stops come from
 	// RoutingURL (without it: straight lines)
