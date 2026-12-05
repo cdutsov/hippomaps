@@ -409,12 +409,9 @@ if [[ -f $HERE/nav-announce.test.mjs && -f $HERE/../web/app.js ]] && command -v 
 	else
 		ko "the node tests of the source: $(grep -m1 -A2 '^✖' <<<"$out" | tr '\n' ' ')"
 	fi
-	# the bubbles over the map search the words they show: each, in each language, is a feature
-	# searched in the view. /query reads the sentence without Overpass; on the server the search
-	# container itself, so that the 32 requests do not count against the searches of this address
-	search="$PAGE/api/search"
-	ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' hippomaps-search 2>/dev/null)
-	[[ -n ${ip%% *} ]] && search="http://${ip%% *}:8095/labs"
+	# Check the hosted parser's labels and geometry in bulk. The browser
+	# checks the public Hippomaps search relay separately.
+	search="${SEARCH_TEST_URL:-https://overpass.ch/labs/search/api}"
 	labels=$(docker run --rm -v "$(cd "$HERE/.." && pwd)":/w:ro -w /w node:24.21.0-alpine3.23 node --input-type=module -e '
 import { texts } from "./web/i18n.js"; import { readFileSync } from "node:fs";
 const en = new Function(`return ${readFileSync("web/app.js", "utf8").match(/\n  bubbles: (\[\[[\s\S]*?\]\]),\n/)[1]}`)();
