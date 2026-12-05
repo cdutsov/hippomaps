@@ -186,10 +186,9 @@ func (s *Server) transitTile(ctx context.Context, z, x, y int) ([]byte, error) {
 // overpass: an Overpass API to ask, of its own or of overpass.ch.
 func (s *Server) overpass() bool { return s.cfg.OverpassURL != "" || s.cfg.ElevationKey != "" }
 
-// overpassRequest posts the query q to OverpassURL without a key, or to the Overpass API of
-// overpass.ch with ElevationKey.
+// overpassRequest posts the query to the configured interpreter or the elevation API host.
 func (s *Server) overpassRequest(ctx context.Context, q string) *http.Request {
-	u, key := s.cfg.OverpassURL, ""
+	u, key := s.cfg.OverpassURL, s.cfg.OverpassKey
 	if u == "" {
 		u, key = strings.TrimRight(s.cfg.ElevationURL, "/")+"/v1/interpreter", s.cfg.ElevationKey
 	}
@@ -197,6 +196,9 @@ func (s *Server) overpassRequest(ctx context.Context, q string) *http.Request {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if key != "" {
 		req.Header.Set("X-API-Key", key)
+	}
+	if s.cfg.OverpassURL != "" && s.cfg.OverpassKey != "" && s.cfg.PublicURL != "" {
+		req.Header.Set("Referer", strings.TrimRight(s.cfg.PublicURL, "/")+"/")
 	}
 	req.Header.Set("User-Agent", s.cfg.UserAgent)
 	return req

@@ -87,6 +87,20 @@ func TestTransitOwnOverpass(t *testing.T) {
 	}
 }
 
+func TestOverpassRequestWithKey(t *testing.T) {
+	s := testServer(t, nil, func(c *Config) {
+		c.OverpassURL = "https://api.overpass.test/v1/interpreter"
+		c.OverpassKey = "overpass-test-key"
+		c.ElevationKey = "different-key"
+		c.PublicURL = "https://hippomaps.test/"
+	})
+	req := s.overpassRequest(httptest.NewRequest(http.MethodGet, "/", nil).Context(), "out;")
+	if req.URL.Path != "/v1/interpreter" || req.Header.Get("X-API-Key") != "overpass-test-key" ||
+		req.Header.Get("Referer") != "https://hippomaps.test/" {
+		t.Fatal("configured interpreter did not receive the expected request")
+	}
+}
+
 // what is no tile of zoom 10: 400 without a query. Overpass fails or answers nonsense: 502 and nothing kept,
 // the next call asks again. The limit of a visitor counts the tiles asked of Overpass, not those in memory.
 func TestTransitFailsAndLimit(t *testing.T) {

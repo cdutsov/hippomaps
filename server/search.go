@@ -45,6 +45,12 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	// the time to write an answer (WriteTimeout of the server in cmd/hippomaps, 40 s) counts from the request:
 	// without more of it the answer of a search that took longer is cut off
 	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(90 * time.Second))
+	rest := r.PathValue("rest")
+	if s.cfg.SearchTranslateURL != "" && (rest == "query" || rest == "search") {
+		if s.searchTranslated(ctx, w, r, rest) {
+			return
+		}
+	}
 	u := s.cfg.SearchUpstream + "/" + r.PathValue("rest")
 	if r.URL.RawQuery != "" {
 		u += "?" + r.URL.RawQuery

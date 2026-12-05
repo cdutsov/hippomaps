@@ -60,11 +60,13 @@ type Config struct {
 	// empty: none
 	MangroveAPI string
 
-	RoutingURL   string // Valhalla, for directions; empty: no directions
-	ElevationURL string // the elevation API of overpass.ch, for height profiles of routes by bike and on foot
-	ElevationKey string // a key for it (a maps key does not do); empty: no height profiles
-	OverpassURL  string // an Overpass API of its own, asked without a key; empty: the one of overpass.ch with ElevationKey
-	RoutesPerIP  int    // directions a visitor gets in RouteWindow
+	RoutingURL         string // Valhalla, for directions; empty: no directions
+	ElevationURL       string // the elevation API of overpass.ch, for height profiles of routes by bike and on foot
+	ElevationKey       string // a key for it (a maps key does not do); empty: no height profiles
+	OverpassURL        string // explicit interpreter endpoint; empty uses the elevation API host
+	OverpassKey        string // optional key for the explicit interpreter endpoint
+	SearchTranslateURL string // optional authenticated natural-language API
+	RoutesPerIP        int    // directions a visitor gets in RouteWindow
 	// JourneyURL: MOTIS, for journeys by public transport (journey.go); empty: none. The walks to the stops come from
 	// RoutingURL (without it: straight lines)
 	JourneyURL string

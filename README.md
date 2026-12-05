@@ -118,7 +118,9 @@ The Docker build runs `go vet` and the tests.
 | `ROUTING_URL` | | Valhalla |
 | `JOURNEY_URL` | | MOTIS; walks to the stops come from `ROUTING_URL`, else straight lines |
 | `JOURNEY_REGIONS` | | where MOTIS has timetables: country codes (`CH,BG`) or a UN region (`150`: Europe) |
-| `OVERPASS_URL` | | Overpass API, asked without a key |
+| `OVERPASS_URL` | | Explicit Overpass interpreter endpoint |
+| `OVERPASS_KEY` | | Server-side key for the explicit interpreter and authenticated search translator. Requests send `PUBLIC_URL` as the referrer. |
+| `SEARCH_TRANSLATE_URL` | | Authenticated natural-language translation endpoint. The search relay uses it for previews and exact results, and retains `SEARCH_UPSTREAM` for completions, map taps, and result filtering for inexact translations. |
 | `ELEVATION_URL` | `https://api.overpass.ch` | elevation API |
 | `ELEVATION_KEY` | | overpass.ch key for elevation (and Overpass without `OVERPASS_URL`), server side only |
 | `TTS_URL` | | Piper server |
