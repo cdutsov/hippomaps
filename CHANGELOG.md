@@ -22,6 +22,7 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ### Fixed
 
+- Places between zoom 14 and 15 that the tiles hold from zoom 15 (a supermarket, a hotel) are on the map again.
 - Android app: the voice of navigation lowers the music while it speaks and lets it go on after. Longer instructions
   stopped the music, and many players did not start again. The app plays the voice itself, as navigation guidance.
 

@@ -12,12 +12,12 @@ const cut = (from, to) => {
   assert.ok(a > 0 && b > a, from);
   return src.slice(a, b);
 };
-const { morePois, morePoisUnder, earlierMore, latePois, nearPois, POI_NOT, POI_GAP } = new Function(`${cut("const POI_NOT = [", "// the layer of the style it goes under")}
+const { morePois, morePoisUnder, earlierMore, latePois, nearPois, hasNamedPois, POI_NOT, POI_GAP } = new Function(`${cut("const POI_NOT = [", "// the layer of the style it goes under")}
   ${cut("const morePoisUnder = ", "\n")}
   ${cut("function earlierMore(", "\n}\n")}
 }
   ${cut("const POI_LATE = ", "// on the map, and in a style JSON")}
-  ${cut("function nearPois(", "\n}\n")}\n}\nreturn { morePois, morePoisUnder, earlierMore, latePois, nearPois, POI_NOT, POI_GAP };`)();
+  ${cut("function nearPois(", "\n}\n")}\n}\nreturn { morePois, morePoisUnder, earlierMore, latePois, nearPois, hasNamedPois, POI_NOT, POI_GAP };`)();
 
 const kinds = (list) => ["in", ["get", "kind"], ["literal", list]];
 const layer = () => ({
@@ -186,4 +186,24 @@ test("the middle zooms are not full of places: one zoom before the tiles say bel
   assert.ok(stops[0] <= 12 && stops[1] === 2, JSON.stringify(stops)); // zoomed out the few places keep theirs: a station beside the name of its town
   assert.deepEqual(near.layer.layout["icon-padding"], POI_GAP);
   assert.deepEqual(morePois(l).layout["icon-padding"], POI_GAP);
+});
+
+// The styles of overpass.ch since 2026-12: pois already earlier than the tiles say and without benches, pois_named for
+// the other places with a name, pois_late for the benches.
+const early = ["-", ["get", "min_zoom"], ["step", ["zoom"], 1, 17, 2]];
+const styleNow = () => ({ ...layer(), filter: ["all", ["!", kinds(["bench"])], ["all", kinds(["restaurant", "supermarket"]), [">=", ["zoom"], early]]] });
+test("a style that shows its POIs early already still gets the layer of the tiles of zoom 15 between zoom 14 and 15", () => {
+  const near = nearPois(styleNow());
+  assert.ok(near, "a layer of the tiles of zoom 15");
+  assert.equal(near.layer.id, "lm-pois-near");
+  assert.equal(passes(near.layer.filter, { kind: "supermarket", min_zoom: 15 }, 14.3), true); // a supermarket at 14.3
+  assert.equal(passes(near.layer.filter, { kind: "restaurant", min_zoom: 16 }, 14.3), false);
+  assert.equal(passes(near.layer.filter, { kind: "bench", min_zoom: 15 }, 14.3), false);
+  assert.equal(passes(near.filter, { kind: "supermarket", min_zoom: 14 }, 14.3), false); // pois leaves zoom 14 to it
+  assert.equal(passes(near.filter, { kind: "supermarket", min_zoom: 15 }, 15), true);
+  assert.equal(nearPois({ ...layer(), filter: kinds(["cafe"]) }), null); // places not by min_zoom
+});
+test("no added layer of other places when the style draws them itself (pois_named)", () => {
+  assert.equal(hasNamedPois([{ id: "pois" }, { id: "pois_named" }, { id: "pois_more" }]), true);
+  assert.equal(hasNamedPois([{ id: "pois" }, { id: "pois_more" }]), false);
 });

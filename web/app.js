@@ -1200,13 +1200,16 @@ async function poisEarlier() {
 }
 const NEAR_SOURCE = { type: "vector", tiles: ["hmpoi://{z}/{x}/{y}"], minzoom: 14, maxzoom: 14, attribution: "" };
 // the layer of the POIs between zoom 14 and 15 from the layer pois of a style, and the filter of pois without them
-// (both earlier than the tiles say: POI_EARLY, and apart: POI_GAP); null for a style without min_zoom (as it is)
+// (both earlier than the tiles say: POI_EARLY, and apart: POI_GAP); null for a layer that does not show places by
+// their min_zoom. The styles of overpass.ch show them early already, but the tiles of zoom 14 hold none of zoom 15: the
+// layer of the tiles of zoom 15 is needed all the same.
 function nearPois(pois) {
+  let found = false;
   const earlier = (f) => Array.isArray(f) && f[0] === ">=" && JSON.stringify(f[1]) === '["zoom"]' && JSON.stringify(f[2]?.[1]) === '["get","min_zoom"]'
-    ? [">=", ["zoom"], POI_EARLY]
+    ? (found = true, [">=", ["zoom"], POI_EARLY])
     : Array.isArray(f) ? f.map(earlier) : f;
   const filter = earlier(pois.filter);
-  if (JSON.stringify(filter) === JSON.stringify(pois.filter)) return null;
+  if (!found) return null;
   const layer = { ...pois, id: "lm-pois-near", source: "lm-pois-near", minzoom: 14, maxzoom: 15, filter, layout: { ...pois.layout, "icon-padding": POI_GAP } };
   delete layer.metadata;
   return { layer, filter: ["all", ["any", ["<", ["zoom"], 14], [">=", ["zoom"], 15]], filter] };
@@ -1277,6 +1280,8 @@ function morePois(pois, styleMore) {
   }
   return layer;
 }
+// the styles of overpass.ch draw every other place with a name themselves (pois_named): then no lm-pois-more
+const hasNamedPois = (layers) => layers.some((l) => l.id === "pois_named");
 // the layer of the style it goes under: pois_more of the style, else the first of the names of the streets, else pois
 const morePoisUnder = (layers) => layers.find((l) => l.id === "pois_more" || POI_UNDER.includes(l.id))?.id || "pois";
 // pois_more of a style, shown as early as our layer: from zoom 15 and earlier than the tiles say (POI_EARLY); null when it
@@ -1315,7 +1320,7 @@ function morePoisOnMap(st) {
     pois.filter = late.filter;
   }
   const theirs = layers.find((l) => l.id === "pois_more");
-  const more = morePois(pois, theirs);
+  const more = !hasNamedPois(layers) && morePois(pois, theirs);
   if (more) addLayer(more, morePoisUnder(layers));
   const early = earlierMore(theirs);
   if (early) {
@@ -2476,7 +2481,7 @@ function ourStyle(prev, st) {
     before.set(at, [...(before.get(at) || []), late.layer]);
     pois.filter = late.filter;
   }
-  const more = morePois(pois, theirs);
+  const more = !hasNamedPois(st.layers) && morePois(pois, theirs);
   if (more) { const at = morePoisUnder(st.layers); before.set(at, [...(before.get(at) || []), more]); }
   const early = earlierMore(theirs);
   if (early) {

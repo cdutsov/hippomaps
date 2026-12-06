@@ -300,7 +300,7 @@ try:
         js(f"(() => {{ const s = document.querySelector('.lm-lang-select'); s.value = '{lang}'; s.dispatchEvent(new Event('change')) }})()")
         wait(f"document.documentElement.lang === '{lang}'", 10)
         return js("[...document.querySelectorAll('.lm-bubble')].map(b => b.textContent).join('|')") or ""
-    POP_LAYERS = "['pois', 'pois_more', 'lm-pois-near', 'lm-pois-more', 'lm-pois-late']"
+    POP_LAYERS = "['pois', 'pois_more', 'pois_named', 'pois_late', 'lm-pois-near', 'lm-pois-more', 'lm-pois-late']"
     # a named POI near the middle of the map, alone under a point of the page
     poi_near_mid = ("(() => { const c = hmMap.getCanvas().getBoundingClientRect(), ls = %s.filter((l) => hmMap.getLayer(l));"
                     " const fs = hmMap.queryRenderedFeatures({ layers: ls }).filter((f) => f.properties.name && f.geometry.type === 'Point')"
@@ -1479,7 +1479,7 @@ try:
     wait("window.hmMap?.loaded() && Math.abs(hmMap.getZoom() - 12.6) < 0.01", 40)
     time.sleep(1.5)
     poi = js("(() => { const m = document.querySelector('.lm-map').getBoundingClientRect(), side = document.querySelector('.lm-side').getBoundingClientRect().top;"
-             " for (const f of hmMap.queryRenderedFeatures({ layers: ['pois', 'pois_more', 'lm-pois-near', 'lm-pois-more'].filter(l => hmMap.getLayer(l)) })) {"
+             " for (const f of hmMap.queryRenderedFeatures({ layers: ['pois', 'pois_more', 'pois_named', 'lm-pois-near', 'lm-pois-more'].filter(l => hmMap.getLayer(l)) })) {"
              "   const p = hmMap.project(f.geometry.coordinates), n = f.properties.name;"
              "   if (n && p.x > 40 && p.x < m.width - 40 && p.y > 90 && p.y + m.top < side - 40) return [n, p.x + m.left, p.y + m.top]; } return null; })()")
     check(js("hmMap.queryRenderedFeatures({ layers: ['pois'] }).some(f => f.properties.kind === 'station')"), "the main station of Zurich on the map at zoom 12.6")
@@ -2057,7 +2057,7 @@ try:
     # the POIs of every kind with a name, not only those of the list of the style: a dental clinic in Sofia by its
     # name, other kinds around it, nothing of the street furniture; in the dark style too
     js("hmMap.jumpTo({ center: [23.3126298, 42.707687], zoom: 18, pitch: 0, bearing: 0 })")
-    pois = ("JSON.stringify((() => { const f = hmMap.queryRenderedFeatures({ layers: ['pois', 'pois_more', 'lm-pois-near', 'lm-pois-more'].filter(l => hmMap.getLayer(l)) }).map(x => x.properties);"
+    pois = ("JSON.stringify((() => { const f = hmMap.queryRenderedFeatures({ layers: ['pois', 'pois_more', 'pois_named', 'lm-pois-near', 'lm-pois-more'].filter(l => hmMap.getLayer(l)) }).map(x => x.properties);"
             " return { clinic: f.some(x => /Щирков/.test(x.name || '')), kinds: [...new Set(f.map(x => x.kind))].sort(), unnamed: f.filter(x => !x.name).map(x => x.kind) }; })())")
     for style in ("light", "dark"):
         js(f"document.querySelector('.lm-style[data-style={style}]').click()")
@@ -2074,10 +2074,10 @@ try:
         time.sleep(1)
         wait("hmMap.loaded() && !hmMap.isMoving()", 20)
         time.sleep(1)
-        return json.loads(js("JSON.stringify((() => { const f = hmMap.queryRenderedFeatures({ layers: ['pois', 'pois_more', 'lm-pois-near', 'lm-pois-more', 'lm-pois-late'].filter(l => hmMap.getLayer(l)) });"
+        return json.loads(js("JSON.stringify((() => { const f = hmMap.queryRenderedFeatures({ layers: ['pois', 'pois_more', 'pois_named', 'pois_late', 'lm-pois-near', 'lm-pois-more', 'lm-pois-late'].filter(l => hmMap.getLayer(l)) });"
                              " return [f.filter(x => x.properties.kind === 'bench').length, f.filter(x => x.properties.kind !== 'bench').length]; })())"))
     b16, b18 = benches(16.5), benches(18.5)
-    check(b16[0] == 0 and b16[1] > 10 and js("hmMap.getLayer('lm-pois-late')?.minzoom === 18 && !!hmMap.getLayer('lm-pois-late')"),
+    check(b16[0] == 0 and b16[1] > 10 and js("(hmMap.getLayer('lm-pois-late') || hmMap.getLayer('pois_late'))?.minzoom === 18"),
           f"benches only at the largest zooms: none at zoom 16.5 beside {b16[1]} places ({b16[0]} benches; at zoom 18.5: {b18[0]})")
     # the middle zooms are not full of places: at zoom 14.5 none the tiles draw from zoom 16 (restaurants), at 15.5
     # none from zoom 17 (shops), no icon without its name, and the icons keep their distance
@@ -2086,7 +2086,7 @@ try:
         time.sleep(1)
         wait("hmMap.loaded() && !hmMap.isMoving()", 20)
         time.sleep(1)
-        return json.loads(js("JSON.stringify((() => { const ls = ['pois', 'pois_more', 'lm-pois-near', 'lm-pois-more'].filter(l => hmMap.getLayer(l));"
+        return json.loads(js("JSON.stringify((() => { const ls = ['pois', 'pois_more', 'pois_named', 'lm-pois-near', 'lm-pois-more'].filter(l => hmMap.getLayer(l));"
                              " const f = hmMap.queryRenderedFeatures({ layers: ls }).map(x => x.properties.min_zoom);"
                              " return { n: f.length, top: Math.max(...f), gap: ls.every(l => JSON.stringify(hmMap.getLayoutProperty(l, 'icon-padding')).includes('interpolate')),"
                              " alone: ['pois_more', 'lm-pois-more'].filter(l => hmMap.getLayer(l)).every(l => JSON.stringify(hmMap.getLayoutProperty(l, 'text-optional')) === '[\"step\",[\"zoom\"],false,17,true]') }; })())"))
