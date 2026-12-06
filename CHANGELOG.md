@@ -5,6 +5,15 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ## Unreleased
 
+### Added
+
+- Navigation without GPS: in a tunnel the car, bike or walker moves on along the route at the last speed, with the
+  turns, distances and spoken instructions, until GPS comes back. This starts after 2 s at a tunnel of the route, after
+  5 s elsewhere (10 s on foot), and ends after 5 km by car, 2 km by bike or 500 m on foot, 1 km past the end of a
+  longer tunnel, or short of a stop or the destination; the banner then says GPS signal lost. The voice says it once
+  when the estimate starts, and not in a tunnel of the route. Positions of the mobile network count as none until GPS
+  is back. The Android app sends the page a tick each second, so this also runs with the screen off.
+
 ### Changed
 
 - Navigation on a wide screen (a phone on its side, a tablet, a computer): the next turn, lanes, Then and the sign of

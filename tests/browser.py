@@ -25,7 +25,8 @@ ends); the X clears everything; the panel of a phone (empty: stays down; the sug
 directions at their top when the keyboard goes; up and down in one movement when the keyboard comes and goes, a field of
 directions takes it to the top); a place searched in navigation as the destination; a ride by bike with the location of the device (fixes at 5 m/s): each turn far
 enough from the one before said ahead with its distance ("In 150 meters, …"), then at the turn, no sentence
-twice (the voice answered with silence in the test); German texts after the language of the menu, also the words of
+twice (the voice answered with silence in the test); by car, fixes that stop (a tunnel): the way on guessed at the last speed, "GPS signal lost" said once as it starts,
+a position of the mobile network ignored, the next fix taken without a new route; German texts after the language of the menu, also the words of
 the search; the search box on one or two lines, Enter searching; the list of results after a move of the map: those in view, the map keeps all; pins close together as a circle
 with their number, a click on it zooming in; the results as CSV and GeoJSON; without a connection the note over the map (after 5 s only its sign, a tap opens and closes it), a search, navigation off the route (no new route asked), the
 map of a route saved at Start and shown from the device, the page opening (the service worker); More options in the
@@ -1310,6 +1311,16 @@ try:
     else:
         check(False, "other routes from Zurich to Bern by car")
 
+    # what is played: the text of each sound of /api/say (or of the voice of the browser), with the banner
+    SAY_HOOK = """(() => { window.hmSaid = []; const text = new WeakMap(), byUrl = {}, f = window.fetch;
+          window.fetch = function (u, ...a) { const p = f.call(this, u, ...a); if (!String(u).includes('/api/say')) return p;
+            const t = new URL(u, location).searchParams.get('text');
+            return p.then((r) => { const b = r.blob.bind(r); r.blob = () => b().then((x) => { text.set(x, t); return x; }); return r; }); };
+          const co = URL.createObjectURL; URL.createObjectURL = function (b) { const u = co.call(this, b); if (text.has(b)) byUrl[u] = text.get(b); return u; };
+          const dist = () => document.querySelector('.lm-nav-dist')?.textContent || '';
+          const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (byUrl[this.src]) hmSaid.push([byUrl[this.src], dist()]); return play.call(this); };
+          if (window.speechSynthesis) { const sp = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = (u) => { if (u.text.trim()) hmSaid.push([u.text, dist()]); return sp(u); }; }
+        })()"""
     # a ride by bike with the location of the device: fixes every 5 m at 5 m/s (five a second, to be quick), a
     # little noise. The sentences spoken (the texts of /api/say, answered here with silence) with the
     # distance on the banner: a turn far enough from the one before is said ahead ("In 150 meters, turn
@@ -1320,16 +1331,7 @@ try:
     call("Page.navigate", url=URL + f"/?from={BIKE[0][0]},{BIKE[0][1]}&fn=A&to={BIKE[1][0]},{BIKE[1][1]}&tn=B&mode=bike")
     if wait("!window.hmOld && document.querySelector('.lm-nav-start') && document.querySelector('.lm-route-sum')?.textContent.includes('min')", 40):
         call("Fetch.enable", patterns=[{"urlPattern": "*/api/say*"}])
-        # what is played: the text of each sound of /api/say (or of the voice of the browser), with the banner
-        js("""(() => { window.hmSaid = []; const text = new WeakMap(), byUrl = {}, f = window.fetch;
-          window.fetch = function (u, ...a) { const p = f.call(this, u, ...a); if (!String(u).includes('/api/say')) return p;
-            const t = new URL(u, location).searchParams.get('text');
-            return p.then((r) => { const b = r.blob.bind(r); r.blob = () => b().then((x) => { text.set(x, t); return x; }); return r; }); };
-          const co = URL.createObjectURL; URL.createObjectURL = function (b) { const u = co.call(this, b); if (text.has(b)) byUrl[u] = text.get(b); return u; };
-          const dist = () => document.querySelector('.lm-nav-dist')?.textContent || '';
-          const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (byUrl[this.src]) hmSaid.push([byUrl[this.src], dist()]); return play.call(this); };
-          if (window.speechSynthesis) { const sp = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = (u) => { if (u.text.trim()) hmSaid.push([u.text, dist()]); return sp(u); }; }
-        })()""")
+        js(SAY_HOOK)
         line = json.load(urllib.request.urlopen(f"{URL}/api/route?from={BIKE[0][0]},{BIKE[0][1]}&to={BIKE[1][0]},{BIKE[1][1]}&mode=bike&lang=en", timeout=30))["line"]
         pts, carry = [], 0.0
         for a, b in zip(line, line[1:]):
@@ -1364,6 +1366,71 @@ try:
         js("document.querySelector('.lm-nav-x')?.click()")
     else:
         check(False, "a route by bike for the ride")
+    call("Emulation.setGeolocationOverride", latitude=ZURICH[0], longitude=ZURICH[1], accuracy=20)
+
+    # by car, the fixes stop (a tunnel): after 5 s the car goes on along the route at its last speed (the distance
+    # to the turn goes down, no "GPS signal lost"); the next fix, behind the guess, is taken without a new route
+    GO = ((47.36690, 8.54500), (47.35050, 8.56030))  # Bellevue to Seefeld: Utoquai, the last 2.5 km one step
+    js("window.hmOld = 1")
+    call("Page.navigate", url=URL + f"/?from={GO[0][0]},{GO[0][1]}&fn=A&to={GO[1][0]},{GO[1][1]}&tn=B&mode=car")
+    if wait("!window.hmOld && document.querySelector('.lm-nav-start') && document.querySelector('.lm-route-sum')?.textContent.includes('min')", 40):
+        d = json.load(urllib.request.urlopen(f"{URL}/api/route?from={GO[0][0]},{GO[0][1]}&to={GO[1][0]},{GO[1][1]}&mode=car&lang=en", timeout=30))
+        line = d["line"]
+        cum = [0.0]
+        for a, b in zip(line, line[1:]):
+            cum.append(cum[-1] + math.hypot((b[0] - a[0]) * 111320 * math.cos(math.radians(a[1])), (b[1] - a[1]) * 111320))
+        def on_line(x):  # lat, lon and heading at x metres along
+            i = max(0, min(len(line) - 2, next((k for k in range(len(line) - 1) if cum[k + 1] >= x), len(line) - 2)))
+            a, b = line[i], line[i + 1]
+            t = min(1, max(0, (x - cum[i]) / ((cum[i + 1] - cum[i]) or 1)))
+            dx, dy = (b[0] - a[0]) * math.cos(math.radians(a[1])), b[1] - a[1]
+            return a[1] + (b[1] - a[1]) * t, a[0] + (b[0] - a[0]) * t, math.degrees(math.atan2(dx, dy)) % 360
+        # the longest step: fixes from 950 m before its end, 15 m a second
+        k = max(range(len(d["steps"]) - 1), key=lambda j: cum[min(d["steps"][j + 1]["i"], len(cum) - 1)] - cum[d["steps"][j]["i"]])
+        turn = cum[min(d["steps"][k + 1]["i"], len(cum) - 1)]
+        dist = lambda: js("(() => { const t = document.querySelector('.lm-nav-dist')?.textContent || ''; return /^\\d+ m$/.test(t) ? parseInt(t) : -1; })()")
+        if turn - cum[d["steps"][k]["i"]] >= 1200:
+            x0 = turn - 950
+            call("Fetch.enable", patterns=[{"urlPattern": "*/api/say*"}])
+            js(SAY_HOOK)
+            lost = "(window.hmSaid || []).filter(([t]) => t === 'GPS signal lost.').length"
+            js("document.querySelector('.lm-nav-start').click()")
+            check(wait("document.getElementById('app').classList.contains('lm-navigating')", 5), "by car: Start navigates")
+            routes = "performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/route')).length"
+            for j in range(6):
+                lat, lon, h = on_line(x0 + 15 * j)
+                call("Emulation.setGeolocationOverride", latitude=lat, longitude=lon, accuracy=8, heading=h, speed=15)
+                time.sleep(1)
+            asked = js(routes)
+            last = dist()
+            call("Emulation.setGeolocationOverride")  # no fixes
+            guessed = wait("document.getElementById('app').classList.contains('lm-nav-guess')", 8)
+            check(guessed, f"by car without fixes: the way on guessed after a few seconds ({last} m to the turn)")
+            check(wait(f"{lost} === 1", 5), "outside a tunnel the voice says GPS signal lost as the guess starts")
+            # a position of the mobile network (500 m off): no fix, the guess goes on
+            lat, lon, h = on_line(x0)
+            call("Emulation.setGeolocationOverride", latitude=lat + 0.004, longitude=lon, accuracy=500)
+            time.sleep(4)
+            check(js("document.getElementById('app').classList.contains('lm-nav-guess')") and "Rerouting" not in js("document.querySelector('.lm-nav-banner')?.textContent || ''"),
+                  "a coarse position during the guess counts as none")
+            now = dist()
+            check(0 < now <= last - 60 and js("!document.querySelector('.lm-nav').classList.contains('lm-nav-lost')"),
+                  f"the guess goes on along the route at the last speed: {last} m to the turn, then {now} m, no GPS lost")
+            # a fix 40 m behind where the guess got
+            lat, lon, h = on_line(turn - now - 40)
+            call("Emulation.setGeolocationOverride", latitude=lat, longitude=lon, accuracy=10, heading=h, speed=12)
+            back = wait("!document.getElementById('app').classList.contains('lm-nav-guess')", 5)
+            time.sleep(1.5)
+            got = dist()
+            check(back and now + 20 <= got <= now + 60 and js(routes) == asked and "Rerouting" not in js("document.querySelector('.lm-nav-banner')?.textContent || ''"),
+                  f"the next fix behind the guess taken, no new route ({now} m guessed, {got} m with the fix)")
+            check(js(lost) == 1, f"GPS signal lost said once ({js('JSON.stringify(window.hmSaid)')})")
+            js("document.querySelector('.lm-nav-x')?.click()")
+            call("Fetch.disable")
+        else:
+            check(False, f"a step of 1.2 km or more on the route by car for the guess ({len(d['steps'])} steps)")
+    else:
+        check(False, "a route by car from Bellevue to Seefeld")
     call("Emulation.setGeolocationOverride", latitude=ZURICH[0], longitude=ZURICH[1], accuracy=20)
 
     # the panel on a phone: empty, it stays down after a drag up; a finger moved on the suggestions

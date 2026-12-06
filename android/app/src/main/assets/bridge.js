@@ -156,6 +156,9 @@
   })();
   define(navigator, "geolocation", geo);
   addEventListener("pagehide", () => send({ type: "geo", watch: false }));
+  // a tick each second while the app navigates (its service): the page steps navigation on with it, also when
+  // the timers of the hidden page are slowed
+  handlers.tick = () => dispatchEvent(new Event("hmtick"));
 
   // window.hmCompass: the heading of the phone from its rotation sensor, while the page watches it.
   // watch(fn) calls fn({ heading, accuracy }) (degrees clockwise from true north toward which the top

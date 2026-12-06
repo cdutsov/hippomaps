@@ -15,7 +15,7 @@ test("navStart starts the watch and the timers without a wait before them", () =
   assert.doesNotMatch(body, /\bawait\b/);
   // what navStop ends (stopTracking) is started here
   assert.match(body, /nav\.watch = navigator\.geolocation\.watchPosition\(onFix/);
-  assert.match(body, /nav\.watchdog = setInterval\(checkFix/);
+  assert.match(body, /nav\.watchdog = setInterval\(navTick/);
   assert.match(body, /nav\.timer = setInterval\(/);
   const stop = src.slice(src.indexOf("\nfunction stopTracking() {"), src.indexOf("\n}\n", src.indexOf("\nfunction stopTracking() {")));
   for (const k of ["clearWatch(nav.watch)", "clearInterval(nav.timer)", "clearInterval(nav.watchdog)"]) assert.ok(stop.includes(k), k);
@@ -66,11 +66,11 @@ function navigation() {
   let reply;
   const respond = (line) => { reply = { line, steps: [{ text: "Drive" }] }; };
   const onFix = new Function("nav", "route", "updates", "announcements", "navBanner", "fetch", `
-    const NAV = { car: { acc: 60, off: 45, fixes: 3, reach: 50, away: true } };
+    const NAV = { car: { acc: 60, off: 45, fixes: 3, reach: 50, away: true, guess: { acc: 100 } } };
     const net = {}, T = {}, navSign = {}, navThen = {}, navLanes = {}, navLimit = {};
     const empty = {}, ROUTE = "/api/route", STEP_LANG = "en";
     const snap = () => ({ heading: nav.d?.line.at(-1)[1] < nav.d?.line[0][1] ? 180 : 0, dist: 0, along: 990 });
-    const gpsLost = () => {}, arrivedNow = () => false, navUpdate = () => updates.push("guidance");
+    const gpsLost = () => {}, guessEnd = () => {}, arrivedNow = () => false, navUpdate = () => updates.push("guidance");
     const el = () => {}, hush = () => {}, setSource = () => {}, setTimeout = () => {};
     const navPosition = (ll, heading) => { nav.heading = heading; };
     const navLoad = (d) => { nav.d = d; };
@@ -85,7 +85,7 @@ function navigation() {
     requests.push(new URL(url, "https://example.test"));
     return { ok: true, json: async () => reply };
   });
-  const fix = (heading, speed = 10) => onFix({ coords: { latitude: 47.48, longitude: 8.20, heading, speed, accuracy: 5 } });
+  const fix = (heading, speed = 10, accuracy = 5) => onFix({ coords: { latitude: 47.48, longitude: 8.20, heading, speed, accuracy } });
   return { nav, updates, requests, announcements, respond, fix };
 }
 
@@ -133,4 +133,19 @@ test("turning back while still on the route triggers recalculation after three f
   n.fix(180);
   assert.equal(n.requests[0].searchParams.get("heading"), "180");
   assert.deepEqual(n.updates, ["guidance"]);
+});
+
+test("after a fix of GPS, positions of the mobile network count as none until GPS is back", () => {
+  const n = navigation();
+  n.fix(0, 10, 900); // before any fix of GPS a coarse one counts (a car park under ground)
+  assert.deepEqual(n.updates, ["guidance"]);
+  n.fix(0, 10, 8);
+  const t = n.nav.fixT;
+  n.fix(0, 10, 500); // in a tunnel: no update, no new time of a fix (GPS lost stays)
+  n.fix(0, 10, 101);
+  assert.deepEqual(n.updates, ["guidance", "guidance"]);
+  assert.equal(n.nav.fixT, t);
+  assert.equal(n.nav.lastFix.coords.accuracy, 8);
+  n.fix(0, 10, 30); // GPS back
+  assert.deepEqual(n.updates, ["guidance", "guidance", "guidance"]);
 });

@@ -10,7 +10,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -38,6 +40,12 @@ class NavigationService : Service() {
         /** Called by the Stop action; the activity ends the navigation in the page. */
         var onStopRequested: (() -> Unit)? = null
 
+        /**
+         * Called each second while the service runs; the activity passes it to the page, which steps navigation on
+         * (also without fixes, in a tunnel). A hidden page has its own timers slowed, to once a minute after a while.
+         */
+        var onTick: (() -> Unit)? = null
+
         /** The activity wants the service; false after [stop]. */
         private var wanted = false
         /** Starts asked for that have not reached onStartCommand yet. */
@@ -61,6 +69,13 @@ class NavigationService : Service() {
     private val largeIcon by lazy { BitmapFactory.decodeResource(resources, R.drawable.hm_icon) }
     private var dist = ""
     private var instr = ""
+    private val ticker = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            onTick?.invoke()
+            ticker.postDelayed(this, 1000L)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -77,6 +92,7 @@ class NavigationService : Service() {
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hippomaps:navigation")
             .apply { setReferenceCounted(false); acquire(WAKE_MAX_MS) }
+        ticker.postDelayed(tick, 1000L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -160,6 +176,7 @@ class NavigationService : Service() {
 
     override fun onDestroy() {
         instance = null
+        ticker.removeCallbacks(tick)
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()

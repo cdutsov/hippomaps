@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
         private const val PREF_ASKED_NOTIFICATIONS = "asked_notifications"
         private const val GEO_DENIED = """{"type":"geoerr","code":1,"message":"User denied Geolocation"}"""
         private const val GEO_UNAVAILABLE = """{"type":"geoerr","code":2,"message":"Location is turned off"}"""
+        /** Each second while navigating (NavigationService.onTick): the page steps navigation on. */
+        private const val NAV_TICK = """{"type":"tick"}"""
 
         // no user info and no backslash: Uri reads "https://evil.example\@hippomaps.ch/" as hippomaps.ch,
         // the WebView as evil.example
@@ -178,6 +180,7 @@ class MainActivity : ComponentActivity() {
         feed = LocationFeed(this, { compass.at(it) }) { msg -> toPage?.invoke(msg) }
         NavigationService.onStopRequested = { endNavigationInPage() }
         voice = Voice(this) { id, ok -> toPage?.invoke(JSONObject().put("type", "said").put("id", id).put("ok", ok).toString()) }
+        NavigationService.onTick = { toPage?.invoke(NAV_TICK) }
         setUpWebView()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -668,6 +671,7 @@ class MainActivity : ComponentActivity() {
         compass.stop()
         voice.stop()
         NavigationService.onStopRequested = null
+        NavigationService.onTick = null
         NavigationService.stop(this)
         try {
             getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(network)

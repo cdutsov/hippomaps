@@ -6630,13 +6630,19 @@ const shieldClass = (r) => (/^A\s?\d/.test(r) ? "lm-shield-a" : /^E\s?\d/.test(r
 // metres, or `aheadS` seconds before at the speed, whichever comes first, up to aheadMax; by car the
 // distance goes by the speed (town, country road, motorway). Not below aheadMin metres: two turns
 // close together have no "in x metres" for the second (the first says "Then …").
+// guess: the way on without fixes (guessPlan): after `after` s without a fix (`tunnel` s at a tunnel of the route,
+// known by car only), at `minV` m/s or more, for `maxM` metres at most (or to 1 km past the tunnel); after a fix
+// of GPS, fixes less accurate than `acc` m (the position of the mobile network in a tunnel) count as none.
 const NAV = {
   car: { off: 45, acc: 60, fixes: 3, away: true, arrive: 40, reach: 50, v: 14, pre: 6, preMin: 60, preMax: 200,
-    ahead: (v) => (v < 15 ? 200 : v < 24 ? 500 : 1000), aheadS: 0, aheadMax: 1000, aheadMin: 100 },
+    ahead: (v) => (v < 15 ? 200 : v < 24 ? 500 : 1000), aheadS: 0, aheadMax: 1000, aheadMin: 100,
+    guess: { after: 5, tunnel: 2, minV: 1, maxM: 5000, acc: 100 } },
   bike: { off: 25, acc: 25, fixes: 2, away: true, arrive: 20, reach: 30, v: 5, pre: 5, preMin: 20, preMax: 30,
-    ahead: () => 150, aheadS: 12, aheadMax: 300, aheadMin: 50 },
+    ahead: () => 150, aheadS: 12, aheadMax: 300, aheadMin: 50,
+    guess: { after: 5, tunnel: 2, minV: 1, maxM: 2000, acc: 50 } },
   walk: { off: 25, acc: 20, fixes: 3, away: false, arrive: 15, reach: 25, v: 1.4, pre: 7, preMin: 10, preMax: 15,
-    ahead: () => 60, aheadS: 30, aheadMax: 100, aheadMin: 30 },
+    ahead: () => 60, aheadS: 30, aheadMax: 100, aheadMin: 30,
+    guess: { after: 10, tunnel: 10, minV: 0.5, maxM: 500, acc: 40 } },
 };
 // "In 150 metres, " in the language of the steps; the instruction of Valhalla follows (in German after
 // a colon, with its capital)
@@ -6852,11 +6858,15 @@ function navLoad(d) {
   nav.endAway = 0;
   nav.endTrail = [];
   nav.slowT = null;
+  guessEnd(); // a guess goes by the line it started on
+  nav.guessOf = nav.fixAlong = null;
+  nav.fixI = 0;
 }
-// snap a point to the line: the nearest point from a little behind the last one to well ahead
-function snap(p, wide) {
-  const line = nav.d.line, cum = nav.cum;
-  const from = wide ? 0 : Math.max(0, nav.idx - 3), to = wide ? line.length - 1 : Math.min(line.length - 1, nav.idx + 400);
+// snap a point to the line: the nearest point from a little behind the last one to well ahead (span: from a
+// little behind the first index to well ahead of the second)
+function snap(p, wide, span = null) {
+  const line = nav.d.line, cum = nav.cum, [a0, b0] = span || [nav.idx, nav.idx];
+  const from = wide ? 0 : Math.max(0, a0 - 3), to = wide ? line.length - 1 : Math.min(line.length - 1, b0 + 400);
   let best = { dist: Infinity, i: nav.idx, t: 0 };
   const P = flat(p, p[1]);
   for (let i = from; i < to; i++) {
@@ -7385,11 +7395,44 @@ function stopTracking() {
   nav.timer = 0;
   clearInterval(nav.watchdog);
   nav.watchdog = 0;
+  guessEnd();
   gpsLost(false);
 }
-// No fix for a while (a tunnel, a deep valley, a browser that stopped): the banner and the voice say
-// so, once. The next fix brings the banner back. Not while the page is hidden: the browser sends no
-// fixes then.
+// The way on without fixes (a tunnel, an underpass): from the last fix on the line along the route
+// at the last speed (or the speed of the route there), as if fixes came. guessPlan: the guess after gap
+// seconds without a fix, or null: {along, v, max, tunnel}, from along metres at v m/s, up to max metres
+// along. It stops twice `reach` short of the next stop or the destination (stopAt, metres along; those are
+// reached with fixes) and after g.maxM metres, or 1 km past the end of a tunnel it started in or before.
+// tunnels: [from, to, metres] in indexes of the line (the route answer).
+function tunnelNear(tunnels, cum, along, ahead) {
+  const last = cum.length - 1;
+  for (const [a, b] of tunnels || []) {
+    const from = cum[Math.min(a, last)], to = cum[Math.min(b, last)];
+    if (from <= along + ahead && to >= along) return [from, to];
+  }
+  return null;
+}
+// the speed of the route at a point along it: that of its step (km in s), 0 when unknown
+function stepSpeed(steps, cum, along) {
+  let st = steps[0];
+  for (const x of steps) if (cum[Math.min(x.i, cum.length - 1)] <= along) st = x;
+  return st?.s > 0 ? (st.km * 1000) / st.s : 0;
+}
+function guessPlan(g, along, v, gap, steps, cum, tunnels, stopAt, reach) {
+  if (!g || along == null) return null;
+  if (v == null || Number.isNaN(v)) v = stepSpeed(steps, cum, along);
+  if (!(v >= g.minV)) return null; // standing (a queue): no guess
+  const tun = tunnelNear(tunnels, cum, along, v * 3 + 30);
+  if (gap < (tun ? g.tunnel : g.after)) return null;
+  const far = tun ? Math.max(along + g.maxM, tun[1] + 1000) : along + g.maxM;
+  const end = Math.min(stopAt - 2 * reach, far);
+  return end > along ? { along, v, max: end, tunnel: !!tun } : null;
+}
+// the guessed metres along s seconds after the last fix
+const guessAlong = (plan, s) => Math.min(plan.max, plan.along + plan.v * Math.max(0, s));
+// No fix for a while (a deep valley, a browser that stopped, the end of a guess): the banner and the voice
+// say so; the voice once for the last fix (not again when a guess said it), and not in or near a tunnel of the
+// route. The next fix brings the banner back. Not while the page is hidden: the browser sends no fixes then.
 const GPS_LOST_S = 12;
 function gpsLost(on) {
   if (on === !!nav.lost) return;
@@ -7398,24 +7441,82 @@ function gpsLost(on) {
   if (!on) return;
   navBanner.querySelector(".lm-nav-instr")?.replaceChildren(T.gpsLost);
   navSign.hidden = navThen.hidden = navLanes.hidden = true;
-  say1(...own("gpsLost"));
+  if (nav.lostSaid !== nav.fixAt && !tunnelNear(nav.d.tunnels, nav.cum, nav.along ?? 0, 300)) say1(...own("gpsLost"));
+  nav.lostSaid = nav.fixAt;
+}
+// the guess of the way on, from the last fix on the line (nav.fixAlong, at nav.fixAt): not after a fix
+// off the route or against it, during a new route, or in a browser with the page hidden (no fixes come
+// there; the app gets them with the screen off). Outside a tunnel of the route the voice says "GPS signal lost"
+// as it starts, once.
+function guessStart() {
+  const g = NAV[route.mode]?.guess;
+  if (!g || nav.fixAlong == null || nav.guessOf === nav.fixAt || nav.off || nav.reverse || nav.routing) return null;
+  const stop = nav.stops.find((x) => !x.done && x.i >= nav.idx - 3);
+  const stopAt = stop ? nav.cum[stop.i] : nav.cum[nav.cum.length - 1];
+  const plan = guessPlan(g, nav.fixAlong, nav.fixV, (Date.now() - nav.fixAt) / 1000, nav.d.steps, nav.cum, nav.d.tunnels,
+    stopAt, NAV[route.mode].reach);
+  if (!plan) return null;
+  nav.guessOf = nav.fixAt; // one guess per fix
+  nav.speed = plan.v;
+  root.classList.add("lm-nav-guess");
+  if (!plan.tunnel) {
+    say1(...own("gpsLost"));
+    nav.lostSaid = nav.fixAt;
+  }
+  return plan;
+}
+function guessEnd() {
+  nav.guess = null;
+  root.classList.remove("lm-nav-guess");
 }
 function checkFix() {
-  if (!nav.on || nav.sim || nav.arrived || nav.fixT == null || document.visibilityState !== "visible") return;
-  if (Date.now() - nav.fixT > GPS_LOST_S * 1000) gpsLost(true);
+  if (!nav.on || nav.sim || nav.arrived || nav.fixT == null) return;
+  const shown = document.visibilityState === "visible";
+  if (!shown && !IN_APP) { // none for this fix: back in view, the page waits for the next
+    nav.guessOf = nav.fixAt;
+    return guessEnd();
+  }
+  nav.guess ||= guessStart();
+  if (nav.guess) {
+    const along = guessAlong(nav.guess, (Date.now() - nav.fixAt) / 1000);
+    navUpdate(snap(pointAt(along), false), null);
+    if (along < nav.guess.max) return;
+    guessEnd(); // as far as it goes: GPS lost
+    nav.fixT = Math.min(nav.fixT, Date.now() - GPS_LOST_S * 1000 - 1);
+  }
+  if (shown && Date.now() - nav.fixT > GPS_LOST_S * 1000) gpsLost(true);
 }
 document.addEventListener("visibilitychange", () => { if (nav.fixT != null) nav.fixT = Date.now(); });
+// a step a second (checkFix): the tick of the app for Android, which keeps coming with the screen off (a hidden
+// page has its timers slowed, to once a minute after a while), else the timer of the page; not both
+function navTick(native) {
+  if (native === true) nav.tickAt = Date.now();
+  else if (Date.now() - (nav.tickAt || 0) < 1500) return;
+  checkFix();
+}
+addEventListener("hmtick", () => navTick(true));
 const headingGap = (a, b) => Math.abs((((a - b) % 360 + 540) % 360) - 180);
 const REVERSE_HEADING = 120;
 // a fix of the location: on the line, or off it (then, a few times running, a new route)
 function onFix(pos) {
   if (!nav.on || nav.arrived) return;
+  // a coarse position (that of the mobile network, in a tunnel) after a fix of GPS: none until GPS is back; a
+  // guess goes on, and after it the traveller stays where it ended, with "GPS signal lost"
+  const precise = pos.coords.accuracy <= NAV[route.mode].guess.acc;
+  if (nav.precise && !precise) return;
+  if (precise) nav.precise = true;
+  // the first fix after a guess: snapped between the last fix before it and where the guess got, and not off
+  // the route at once (the guess goes on at one speed; the traveller did not)
+  const back = nav.guessOf != null && nav.guessOf === nav.fixAt;
+  const span = back ? [nav.fixI, Math.max(nav.fixI, nav.idx)] : null;
+  guessEnd();
   nav.lastFix = pos;
-  nav.fixT = Date.now();
+  nav.fixT = nav.fixAt = Date.now();
+  nav.fixAlong = null; // set below for a fix on the line
   gpsLost(false);
   const ll = [pos.coords.longitude, pos.coords.latitude];
   const first = nav.first;
-  const p = snap(ll, first);
+  const p = snap(ll, first, span);
   nav.first = false;
   const cfg = NAV[route.mode], acc = Math.min(pos.coords.accuracy || 0, cfg.acc);
   const h = pos.coords.heading;
@@ -7445,7 +7546,7 @@ function onFix(pos) {
   }
   nav.reverse = false;
   const away = cfg.away && moving != null && pos.coords.speed > 2 && turn >= 60 && p.dist > (cfg.off + acc) / 2;
-  const off = !first && (p.dist > cfg.off + acc || away);
+  const off = !first && !back && (p.dist > cfg.off + acc || away);
   if (!first && arrivedNow(p, ll, pos, acc, !off)) {
     nav.at = p.dist <= cfg.off + acc ? p.ll : ll;
     nav.avatar?.set(nav.at, p.heading, 900, 0);
@@ -7463,10 +7564,13 @@ function onFix(pos) {
   nav.off = 0;
   // the speed for the wheels and legs: from the device, or from the last two fixes
   const t = pos.timestamp || Date.now();
-  nav.speed = pos.coords.speed != null && !Number.isNaN(pos.coords.speed) ? pos.coords.speed
-    : nav.lastAlong != null && t > nav.lastT ? Math.abs(p.along - nav.lastAlong) / ((t - nav.lastT) / 1000) : 0;
+  nav.fixV = pos.coords.speed != null && !Number.isNaN(pos.coords.speed) ? pos.coords.speed
+    : nav.lastAlong != null && t > nav.lastT ? Math.abs(p.along - nav.lastAlong) / ((t - nav.lastT) / 1000) : null;
+  nav.speed = nav.fixV ?? 0;
   nav.lastAlong = p.along;
   nav.lastT = t;
+  nav.fixAlong = p.along; // where a guess starts
+  nav.fixI = p.i;
   navUpdate(p, ll);
 }
 // stops: the stops still ahead ({ll, label}), else those of the route not yet passed; quiet: the same
@@ -7542,8 +7646,9 @@ function navStart(sim) {
   nav.arrived = false;
   nav.first = true;
   nav.reverse = nav.routing = nav.rerouting = false;
-  nav.fixT = null;
+  nav.fixT = nav.fixAt = nav.fixV = null;
   nav.lastFix = null;
+  nav.precise = false; // no fix of GPS yet: the first fixes count however coarse
   navLoad(route.answer);
   root.classList.add("lm-navigating");
   meShown();
@@ -7576,10 +7681,7 @@ function navStart(sim) {
     // Preview: along the line at three times the speed of each step
     // nav.simAlong: navLoad sets it to 0, so a new route (a stop added) drives on from its start
     let last = performance.now();
-    const speedAt = () => {
-      const st = [...nav.d.steps].reverse().find((x) => nav.cum[x.i] <= nav.simAlong) || nav.d.steps[0];
-      return st.s > 0 ? (st.km * 1000) / st.s : 10;
-    };
+    const speedAt = () => stepSpeed(nav.d.steps, nav.cum, nav.simAlong) || 10;
     nav.timer = setInterval(() => {
       const now = performance.now();
       nav.speed = speedAt() * 3;
@@ -7603,7 +7705,7 @@ function navStart(sim) {
         navBanner.append(el("div", "lm-nav-text lm-nav-instr", {}, T.noGPS));
       } // 2 (no position) and 3 (none in time) come while fixes still come too: the watchdog decides
     }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
-    nav.watchdog = setInterval(checkFix, 2000);
+    nav.watchdog = setInterval(navTick, 1000); // and the guess without fixes
   }
 }
 // the screen stays on while navigating; the browser drops the lock when the page is hidden, so it

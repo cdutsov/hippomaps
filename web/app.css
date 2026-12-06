@@ -703,6 +703,8 @@ button.lm-action { border: 0; background: none; padding: 0; font: inherit; font-
 .lm-swap-acts { display: flex; gap: .5rem; flex-wrap: wrap; padding: 0 1rem .6rem; }
 /* no fix for a while: the distance to the turn is stale */
 .lm-nav-lost .lm-nav-dist, .lm-nav-lost .lm-nav-arrow { opacity: .35; }
+/* no fix, the way on guessed (a tunnel): the speed is the last one */
+.lm-nav-guess .lm-nav-speed { opacity: .5; }
 
 /* ------------------------------------------------------------------ one look for the controls
    Colours: the blue of the hippo (--brand) and its complement, a warm orange (--warm). Sizes: every round
