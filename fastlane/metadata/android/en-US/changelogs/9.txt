@@ -1,0 +1,3 @@
+Android Auto: the map, the route, the next turn with its lanes and the time of arrival on the car screen while you navigate on the phone.
+The navigation voice lowers the music while it speaks instead of stopping it.
+Navigation goes on in tunnels: without GPS the position moves along the route at the last speed.

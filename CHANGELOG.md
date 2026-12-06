@@ -5,6 +5,8 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ## Unreleased
 
+## 1.5.1 (2026-12-06)
+
 ### Added
 
 - Android Auto: hippomaps on the car screen while it navigates on the phone. The car shows the map with the route and
