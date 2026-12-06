@@ -7287,9 +7287,11 @@ function navZoom(at) {
   nav.zoom = nav.zoom == null ? target : nav.zoom + (target - nav.zoom) * 0.25;
   return nav.zoom;
 }
+// on a wide screen the banner and the signs are a column on the left (app.css): the traveller in the width right of it
+const NAV_SIDE = matchMedia("(orientation: landscape) and (min-width: 560px)");
 const navPad = () => {
-  const h = mapH();
-  return { top: Math.round(h * 0.42), bottom: nav.elev ? 140 : 90, left: 20, right: 20 };
+  const h = mapH(), side = NAV_SIDE.matches && !navBox.hidden ? navHead.offsetLeft + navHead.offsetWidth : 0;
+  return { top: Math.round(h * 0.42), bottom: nav.elev ? 140 : 90, left: 20 + side, right: 20 };
 };
 // Arrows over the line at the turns ahead (types of Valhalla: the turns, ramps, exits, keep left or right, and
 // roundabouts from before them to after their exit; not straight on, merges and the arrival): from `before` px of

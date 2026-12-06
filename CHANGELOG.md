@@ -5,6 +5,12 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ## Unreleased
 
+### Changed
+
+- Navigation on a wide screen (a phone on its side, a tablet, a computer): the next turn, lanes, Then and the sign of
+  an exit stand in a column on the left, the speed limit and speed under it, and the car in the space to the right.
+  They covered the car and the road ahead.
+
 ### Fixed
 
 - Android app: the voice of navigation lowers the music while it speaks and lets it go on after. Longer instructions

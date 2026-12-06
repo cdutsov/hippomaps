@@ -17,7 +17,8 @@ time; Preview navigates: the banner, the speed now, the speed limit, the travell
 sentences of the server; the language changed while navigating (no new page); the language of directions and voice apart from
 that of the page (Bulgarian); a long press while
 navigating (the point and the places around, the point as a stop); the destination of a route dragged with a finger; the traffic button; the map drawn at 2 pixels per point at most, our sources with tiles to zoom 14 only, the
-banner kept between updates of one turn, many lanes in the width of the top with the sign under them, the arrows of the turns ahead
+banner kept between updates of one turn, many lanes in the width of the top with the sign under them, on a wide screen the
+banner and signs in a column on the left with the traveller clear of them, the arrows of the turns ahead
 over the line, pinches out of tilted navigation (the tilt after the gesture), dark and light switched in place (our layers and the route kept, no new load of the map); a stop and the places along a
 route; navigation drawn at 30 frames a second at most, the camera following, tilted 50 degrees, the next turn right under the banner; arrival by bike with Start and fixes that stop short of the end (said once, navigation
 ends); the X clears everything; the panel of a phone (empty: stays down; the suggestions scroll, a tap picks;
@@ -614,6 +615,27 @@ try:
     m = (lanes or {}).get("many") or [1, 0, 0, 0, 1]
     check(m[0] <= m[1] <= m[2] + 1 and m[3] >= m[4], f"12 lanes and the sign: the last lane in view, the sign under the lanes ({lanes})")
     check(lanes and lanes["few"][0] == "" and abs(lanes["few"][1]) < 12, f"3 lanes and the sign: full size, side by side ({lanes})")
+    # a wide screen (a phone held sideways, 844 x 390): the banner, lanes, next turn and sign a column on the left, the
+    # traveller (the middle of the padded map) right of it and clear of every panel; the bottom bar beside the column.
+    # Back upright: the padding of a phone again
+    call("Emulation.setDeviceMetricsOverride", width=844, height=390, deviceScaleFactor=DPR, mobile=True)
+    wait("hmMap.getPadding().left > 300", 10)
+    side = js("""(() => { const s = document.querySelector('.lm-nav-sign'), t = document.querySelector('.lm-nav-then'), L = document.querySelector('.lm-nav-lanes');
+      const was = [s.hidden, s.className, s.innerHTML, t.hidden, t.textContent];
+      s.hidden = t.hidden = false; s.className = 'lm-nav-sign lm-sign-motorway';
+      s.innerHTML = '<div class="lm-sign-to">Winterthur</div><div class="lm-sign-to">St. Gallen</div><div class="lm-sign-to">Flughafen</div>'; t.textContent = 'Then';
+      hmLanes([{ d: 2, a: 0 }, { d: 2, a: 0 }, { d: 2 | 64, a: 64 }, { d: 64, a: 64 }]);
+      const c = hmMap.project(hmMap.getCenter()), box = (e) => e.getBoundingClientRect();
+      const panels = ['.lm-nav-banner', '.lm-nav-lanes', '.lm-nav-then', '.lm-nav-sign', '.lm-nav-limit', '.lm-nav-speed', '.lm-nav-bottom']
+        .map((q) => document.querySelector(q)).filter((e) => e && !e.hidden && box(e).width);
+      const over = panels.filter((e) => { const b = box(e); return c.x > b.left - 40 && c.x < b.right + 40 && c.y > b.top - 40 && c.y < b.bottom + 40; }).map((e) => e.className);
+      const head = box(document.querySelector('.lm-nav-head')), bar = box(document.querySelector('.lm-nav-bottom'));
+      const out = { car: [c.x, c.y].map(Math.round), headRight: Math.round(head.right), barLeft: Math.round(bar.left), over, n: panels.length };
+      [s.hidden, s.className, s.innerHTML, t.hidden, t.textContent] = was; hmLanes([]); return out; })()""")
+    check(side and side["n"] >= 6 and not side["over"] and side["car"][0] > side["headRight"] and side["barLeft"] >= side["headRight"],
+          f"navigation on a wide screen: the signs in a column on the left, the traveller clear of them ({side})")
+    call("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=DPR, mobile=True)
+    check(wait("Math.abs(hmMap.getPadding().left - 20) < 1", 15), f"navigation upright again: the padding of a phone ({js('JSON.stringify(hmMap.getPadding())')})")
     # the arrows of the turns ahead over the line: a white line and its head, turned with the way on
     check(wait("""(() => { const fs = hmMap.getStyle().sources['lm-turns']?.data.features || [];
       return !!hmMap.getLayer('lm-turn-line') && !!hmMap.getLayer('lm-turn-head') && fs.some(f => f.geometry.type === 'LineString' && f.geometry.coordinates.length >= 2)

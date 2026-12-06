@@ -545,6 +545,18 @@ button.lm-action { border: 0; background: none; padding: 0; font: inherit; font-
 .lm-nav-speed.lm-over { background: #d52b1e; color: #fff; }
 .lm-nav-speed.lm-over span { color: #fff; }
 .lm-nav-limit[hidden] + .lm-nav-speed { bottom: 96px; }
+/* navigation on a wide screen (landscape phone, tablet, computer): the banner, lanes, next turn and sign in a column on
+   the left, the speed and its limit side by side under it; the bottom bar and the panels above it in the rest of the
+   width. navPad in app.js keeps the traveller in that rest (NAV_SIDE there is this query) */
+@media (orientation: landscape) and (min-width: 560px) {
+  .lm-navigating .lm-nav { --nav-col: clamp(280px, 34vw, 400px); }
+  .lm-nav .lm-nav-head { right: auto; width: var(--nav-col); max-width: none; }
+  .lm-nav .lm-nav-limit { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 24px); }
+  .lm-nav .lm-nav-speed, .lm-nav .lm-nav-limit[hidden] + .lm-nav-speed { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 29px); left: 82px; }
+  .lm-nav .lm-nav-limit[hidden] + .lm-nav-speed { left: 14px; }
+  .lm-nav :is(.lm-nav-bottom, .lm-nav-elev, .lm-nav-along) { left: calc(var(--nav-col) + 20px); }
+  .lm-nav .lm-nav-center { left: calc(50% + var(--nav-col) / 2 + 5px); }
+}
 /* the popup of a place on the map: tapped, or under the mouse; clicks go through it to the map */
 .lm-poi-popup { pointer-events: none; }
 .lm-poi-popup .maplibregl-popup-content { background: var(--bg); color: var(--fg); border-radius: 10px; padding: .45rem .7rem; box-shadow: var(--shadow); }
