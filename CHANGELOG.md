@@ -5,6 +5,8 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ## Unreleased
 
+## 1.5.0 (2026-12-06)
+
 ### Added
 
 - Navigation without GPS: in a tunnel the car, bike or walker moves on along the route at the last speed, with the

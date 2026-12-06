@@ -1,0 +1,3 @@
+Die Sprachansage macht die Musik leiser, statt sie anzuhalten.
+Die Navigation geht in Tunneln weiter: Ohne GPS bewegt sich die Position mit der letzten Geschwindigkeit der Route entlang.
+Im Querformat stehen Abbiegung, Spuren und Ausfahrtsschilder in einer Spalte links neben dem Auto.
