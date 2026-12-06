@@ -181,6 +181,35 @@
   define(window, "hmCompass", Object.freeze(compass));
   addEventListener("pagehide", () => send({ type: "compass", on: false }));
 
+  // window.hmVoice: the app plays the sentences of the navigation voice, with other sound lowered while
+  // one plays. say(sound) takes the base64 of an MP3 or WAV file and resolves when it has ended: true
+  // when it was said, cut off or left out, false when the app could not play it. hush() cuts it off.
+  const voice = (() => {
+    const waiting = new Map();
+    handlers.said = (m) => {
+      const done = waiting.get(m.id);
+      if (!done) return;
+      waiting.delete(m.id);
+      done(m.ok !== false);
+    };
+    return {
+      say(sound) {
+        if (typeof sound !== "string" || !sound) return Promise.resolve(false);
+        return new Promise((done) => {
+          const id = nextId++;
+          waiting.set(id, done);
+          send({ type: "say", id, sound });
+        });
+      },
+      hush() {
+        send({ type: "hush" });
+        for (const [id, done] of [...waiting]) { waiting.delete(id); done(true); }
+      },
+    };
+  })();
+  define(window, "hmVoice", Object.freeze(voice));
+  addEventListener("pagehide", () => send({ type: "hush" }));
+
   // navigation: on and off from the class of #app, and the banner (distance, instruction) for the
   // notification of the app
   let navOn = false, lastInfo = "";

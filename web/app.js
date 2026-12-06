@@ -6996,6 +6996,10 @@ async function sayOne(text, lang, n) {
     const url = await Promise.race([p, new Promise((done) => setTimeout(() => done(null), wait))]);
     if (n !== sayN || nav.muted) return;
     if (url) {
+      if (window.hmVoice) { // the Android app
+        if (await appSay(url, n)) return;
+        if (n !== sayN || nav.muted) return;
+      }
       player.src = url;
       try {
         await player.play();
@@ -7018,6 +7022,21 @@ async function sayOne(text, lang, n) {
     }
   }
   if (n === sayN && !nav.muted) return browserSay(text, lang);
+}
+// In the Android app the app plays the voice: played by the WebView, a sentence over 5 s takes the
+// sound for good, and music stops instead of getting quieter. False: the app could not play it.
+async function appSay(url, n) {
+  let sound;
+  try {
+    const b = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    let s = "";
+    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    sound = btoa(s);
+  } catch {
+    return false;
+  }
+  if (n !== sayN || nav.muted) return true;
+  return Promise.race([window.hmVoice.say(sound), new Promise((done) => setTimeout(() => done(true), 30e3))]);
 }
 // speak says sentences ([text, lang] or text in the language of the steps) one after the other. It
 // stops what is being said, unless after: then they come when it is done (Continue for 2 km after the
@@ -7045,8 +7064,10 @@ function unlockSound() {
   str(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true);
   b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 16000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true);
   str(36, "data"); b.setUint32(40, n * 2, true);
-  player.src = URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
-  player.play().catch(() => {});
+  if (!window.hmVoice) { // the app plays the voice itself
+    player.src = URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+    player.play().catch(() => {});
+  }
   if (hasSpeech) {
     const u = new SpeechSynthesisUtterance(" ");
     u.volume = 0;
@@ -7056,6 +7077,7 @@ function unlockSound() {
 function hush() {
   sayN++;
   player.pause();
+  window.hmVoice?.hush();
   if (hasSpeech) speechSynthesis.cancel();
 }
 const clock = (s) => new Date(Date.now() + s * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

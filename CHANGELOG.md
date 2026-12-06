@@ -5,6 +5,11 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ## Unreleased
 
+### Fixed
+
+- Android app: the voice of navigation lowers the music while it speaks and lets it go on after. Longer instructions
+  stopped the music, and many players did not start again. The app plays the voice itself, as navigation guidance.
+
 ## 1.4.2 (2026-12-02)
 
 ### Added

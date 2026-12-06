@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.util.Base64
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
@@ -141,6 +142,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var compass: Compass
     private var compassWanted = false // the page shows the heading of the phone
     private var navigating = false
+    // the navigation voice, played here so that music gets quieter instead of stopping
+    private lateinit var voice: Voice
 
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(n: Network) {
@@ -174,6 +177,7 @@ class MainActivity : ComponentActivity() {
         compass = Compass(this, ::screenRotation) { msg -> toPage?.invoke(msg) }
         feed = LocationFeed(this, { compass.at(it) }) { msg -> toPage?.invoke(msg) }
         NavigationService.onStopRequested = { endNavigationInPage() }
+        voice = Voice(this) { id, ok -> toPage?.invoke(JSONObject().put("type", "said").put("id", id).put("ok", ok).toString()) }
         setUpWebView()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -244,6 +248,7 @@ class MainActivity : ComponentActivity() {
                 feed.stop()
                 compassWanted = false
                 compass.stop()
+                voice.stop()
                 setNavigating(false)
             }
 
@@ -359,6 +364,13 @@ class MainActivity : ComponentActivity() {
                 if (compassWanted && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) compass.start() else compass.stop()
             }
             "nav" -> setNavigating(m.optBoolean("on"))
+            "say" -> {
+                val id = m.optInt("id")
+                val sound = try { Base64.decode(m.optString("sound"), Base64.DEFAULT) } catch (e: IllegalArgumentException) { null }
+                if (sound == null || sound.isEmpty()) reply(JSONObject().put("type", "said").put("id", id).put("ok", false).toString())
+                else voice.say(id, sound)
+            }
+            "hush" -> voice.hush()
             "navinfo" -> NavigationService.instance?.update(m.optString("dist"), m.optString("instr"))
             "share" -> {
                 val id = m.optInt("id")
@@ -426,6 +438,7 @@ class MainActivity : ComponentActivity() {
             // the page renderer keeps its priority while the app is in the background
             web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         } else {
+            voice.stop()
             NavigationService.stop(this)
             web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
             // ended with the app in the background (Stop, arrival): no positions and timers there
@@ -653,6 +666,7 @@ class MainActivity : ComponentActivity() {
         finishFileSelection(null)
         feed.stop()
         compass.stop()
+        voice.stop()
         NavigationService.onStopRequested = null
         NavigationService.stop(this)
         try {
