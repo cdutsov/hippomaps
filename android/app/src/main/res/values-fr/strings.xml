@@ -7,4 +7,5 @@
     <string name="nav_running">Navigation avec HippoMaps</string>
     <string name="nav_stop">Arrêter</string>
     <string name="link_unknown">Ce lien ne contient aucun lieu que HippoMaps puisse afficher.</string>
+    <string name="car_start_on_phone">Lancez un itinéraire sur le téléphone à l’arrêt.</string>
 </resources>

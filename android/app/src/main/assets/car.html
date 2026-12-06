@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The map of the car screen (Android Auto), drawn by a WebView on the surface of the car (car/CarMap.kt).
+     Loaded with https://hippomaps.ch as its address, so the map styles and tiles of hippomaps.ch answer.
+     Only the map: the route, the position, the credit of the data. The app calls window.hmCarMap. -->
+<style>
+  html, body, #map { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #f2efe9; }
+  body.dark, body.dark #map { background: #1d2126; }
+  .puck { width: 44px; height: 44px; }
+  .maplibregl-ctrl-attrib { font: 11px sans-serif; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script type="module">
+const s = { map: null, lib: null, route: null, dark: false, at: null, heading: 0, follow: true, area: null, idle: 0, loading: null };
+const dpr = () => window.devicePixelRatio || 1;
+const lineData = () => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: s.route?.line || [] } });
+
+// a new style: only the places a driver needs (the night style is the dark one of the site, with all its places),
+// and the route
+function onStyle() {
+  const m = s.map;
+  for (const l of m.getStyle().layers) {
+    if (l.type === "symbol" && /^pois/.test(l.id) && !/^pois_(fuel|parking)$/.test(l.id)) m.removeLayer(l.id);
+  }
+  if (m.getSource("hm-route")) return;
+  m.addSource("hm-route", { type: "geojson", data: lineData() });
+  m.addLayer({ id: "hm-route-case", type: "line", source: "hm-route", layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": s.dark ? "#0b2a55" : "#1b4f9c", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 6, 16, 14] } });
+  m.addLayer({ id: "hm-route", type: "line", source: "hm-route", layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": s.dark ? "#4c9bff" : "#2f7de1", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 4, 16, 10] } });
+}
+
+// the padding that keeps the position in the free part of the screen, low in it
+function padding() {
+  const W = innerWidth, H = innerHeight, a = s.area;
+  const p = a ? { left: a[0] / dpr(), top: a[1] / dpr(), right: W - a[2] / dpr(), bottom: H - a[3] / dpr() } : { left: 0, top: 0, right: 0, bottom: 0 };
+  p.top += Math.max(0, (H - p.top - p.bottom) * 0.35);
+  for (const k in p) p[k] = Math.max(0, Math.round(p[k]));
+  return p;
+}
+
+function place() {
+  if (!s.map || !s.at) return;
+  s.puck.setLngLat(s.at).setRotation(s.heading);
+  if (s.follow) s.map.easeTo({ center: s.at, bearing: s.heading, pitch: 45, zoom: 16.5, padding: padding(), duration: 900, easing: (t) => t });
+}
+
+async function load() {
+  if (s.loading || !s.route?.lib) return s.loading;
+  s.loading = (async () => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = s.route.lib.replace(/\.mjs$/, ".css");
+    document.head.append(css);
+    const ml = await import(s.route.lib);
+    const start = s.at || s.route.line[0] || [8.54, 47.37];
+    if (!s.at) s.at = start;
+    s.map = new ml.Map({
+      container: "map", style: s.dark ? s.route.night : s.route.day, center: start, zoom: 16.5, pitch: 45,
+      interactive: false, fadeDuration: 0, attributionControl: { compact: false },
+    });
+    const el = document.createElement("div");
+    el.className = "puck";
+    el.innerHTML = '<svg viewBox="0 0 44 44" width="44" height="44"><circle cx="22" cy="22" r="17" fill="#fff"/><path d="M22 8 33 33 22 27 11 33z" fill="#2f7de1"/></svg>';
+    s.puck = new ml.Marker({ element: el, rotationAlignment: "map", pitchAlignment: "map" }).setLngLat(start).addTo(s.map);
+    s.map.on("style.load", onStyle);
+    place();
+  })();
+  return s.loading;
+}
+
+window.hmCarMap = {
+  route(o) {
+    s.route = o;
+    if (o.at && (!s.at || !o.line?.length)) s.at = o.at; // without a route: the last location of the phone
+    s.map?.getSource("hm-route")?.setData(lineData());
+    load();
+    place();
+  },
+  state(lon, lat, heading) {
+    s.at = [lon, lat];
+    s.heading = heading;
+    place();
+  },
+  dark(on) {
+    if (on === s.dark) return;
+    s.dark = on;
+    document.body.classList.toggle("dark", on);
+    if (s.map && s.route) s.map.setStyle(on ? s.route.night : s.route.day); // the route comes back at style.load
+  },
+  area(l, t, r, b) {
+    s.area = [l, t, r, b];
+    place();
+  },
+  // the driver moves the map (pan mode of the car): the map stays there for 15 s, or until pan mode ends
+  scroll(dx, dy) {
+    if (!s.map) return;
+    s.follow = false;
+    s.map.panBy([dx / dpr(), dy / dpr()], { duration: 0 });
+    later();
+  },
+  fling(vx, vy) {
+    if (!s.map) return;
+    s.follow = false;
+    s.map.panBy([-vx * 0.2 / dpr(), -vy * 0.2 / dpr()], { duration: 600 });
+    later();
+  },
+  scale(x, y, f) {
+    if (!s.map) return;
+    s.follow = false;
+    const around = x >= 0 && y >= 0 ? s.map.unproject([x / dpr(), y / dpr()]) : undefined;
+    s.map.zoomTo(s.map.getZoom() + Math.log2(f), { around, duration: 0 });
+    later();
+  },
+  follow() {
+    s.follow = true;
+    place();
+  },
+};
+function later() {
+  clearTimeout(s.idle);
+  s.idle = setTimeout(() => window.hmCarMap.follow(), 15000);
+}
+</script>
+</body>
+</html>

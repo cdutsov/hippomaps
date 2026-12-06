@@ -15,9 +15,15 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import android.content.ComponentName
+import androidx.car.app.notification.CarAppExtender
+import androidx.car.app.notification.CarPendingIntent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import ch.hippomaps.app.car.CarNav
+import ch.hippomaps.app.car.HippoCarAppService
+import ch.hippomaps.app.car.TurnIcons
 
 /**
  * Runs while the page navigates: a foreground service of type location, so the page keeps getting
@@ -165,7 +171,25 @@ class NavigationService : Service() {
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .extend(carExtender(title))
             .build()
+    }
+
+    // the notification on the car screen (Android Auto): the turn as its picture; a tap opens hippomaps there
+    private fun carExtender(title: String): CarAppExtender {
+        val b = CarAppExtender.Builder()
+            .setContentTitle(title)
+            .setContentText(getString(R.string.nav_running))
+            .setSmallIcon(R.drawable.ic_stat_hippo)
+            .setContentIntent(
+                CarPendingIntent.getCarApp(
+                    this, 2,
+                    Intent(Intent.ACTION_VIEW).setComponent(ComponentName(this, HippoCarAppService::class.java)),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            )
+        CarNav.state?.let { b.setLargeIcon(TurnIcons.turn(it.type, it.exit)) }
+        return b.build()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {

@@ -6866,6 +6866,7 @@ function navLoad(d) {
   guessEnd(); // a guess goes by the line it started on
   nav.guessOf = nav.fixAlong = null;
   nav.fixI = 0;
+  carOut("route", carRouteOf(d));
 }
 // snap a point to the line: the nearest point from a little behind the last one to well ahead (span: from a
 // little behind the first index to well ahead of the second)
@@ -7135,6 +7136,7 @@ function navUpdate(p, rawPos, off = false) {
   // time left: the rest of this step by its share, and the steps after it
   const cur = steps[k], span = (nav.cum[next.i] - nav.cum[cur.i]) || 1;
   let s = (cur.s || 0) * Math.min(1, toNext / span);
+  const toNextS = s;
   for (let j = k + 1; j < steps.length; j++) s += steps[j].s || 0;
   // the banner: the turn, how far, onto what; made anew for a new turn (or after a message in it), else
   // only the distance changes
@@ -7222,8 +7224,43 @@ function navUpdate(p, rawPos, off = false) {
   navDayNight(p, at);
   if (nav.elev) nav.elev.mark((p.along / (total || 1)) * nav.elev.km);
   drawNavLine(p);
+  carOut("state", navStateOf(next, instr, toNext, toNextS, left, s, at, heading, (nav.d.left || []).some(([a, b]) => nav.idx >= a && nav.idx <= b)));
   if (nav.sim && left <= cfg.arrive) navArrive(); // with real fixes onFix decides (arrivedNow)
 }
+// Navigation for the car screen (Android Auto) of the Android app: window.hmCar comes from the app
+// (android/app/src/main/assets/bridge.js); in a browser there is none.
+function carOut(kind, o) {
+  try {
+    window.hmCar?.[kind]?.(o);
+  } catch { /* the app is gone */ }
+}
+// the state of the trip for the car: the turn ahead (Valhalla maneuver type, the exit of a roundabout, lanes),
+// metres and seconds to it and to the end, the position and heading, and whether traffic keeps left there (route
+// answer left: roundabouts clockwise)
+function navStateOf(next, instr, toNext, toNextS, left, s, at, heading, keepLeft = false) {
+  return {
+    keepLeft,
+    type: next.type, instr, exit: next.roundabout || 0, lanes: next.lanes || [],
+    toNext: Math.round(toNext), toNextS: Math.round(toNextS), left: Math.round(left), secs: Math.round(s),
+    at: [Math.round(at[0] * 1e6) / 1e6, Math.round(at[1] * 1e6) / 1e6], heading: Math.round(heading || 0),
+  };
+}
+// the line of a route for the car map, and the styles of day and night (only the language: the car map draws
+// no hill shading, terrain or 3D buildings)
+function carRouteOf(d) {
+  return { ...carMapOf(), line: d.line.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]), to: route.to?.label || "" };
+}
+function carMapOf() {
+  const style = (name) => `${root.dataset.tiles}/v1/${root.dataset.key}/maps/styles/${name}.json?lang=${["de", "fr", "it"].includes(LANG) ? LANG : "en"}`;
+  return { day: style("driving"), night: style("dark"), lib: new URL("./vendor/maplibre-gl-6.13.0/maplibre-gl.mjs", import.meta.url).href };
+}
+// the car map without a route: the styles and the last location of the device ([lon, lat]), when the page starts in the
+// app and after navigation, so the car screen shows the map where the car is and no line of an old route
+function carIdleOf() {
+  const at = nav.at || (LAST_ME && [LAST_ME[1], LAST_ME[0]]);
+  return { ...carMapOf(), line: [], to: "", at: at ? [Math.round(at[0] * 1e5) / 1e5, Math.round(at[1] * 1e5) / 1e5] : null };
+}
+if (window.hmCar) carOut("route", carIdleOf());
 function navPosition(at, heading) {
   nav.avatar?.set(at, heading, nav.sim ? 480 : 900, nav.speed || 0);
   nav.at = at;
@@ -7729,6 +7766,7 @@ async function keepAwake() {
 document.addEventListener("visibilitychange", keepAwake);
 function navStop() {
   nav.on = false;
+  carOut("route", carIdleOf());
   compassSync();
   routeCache.ctl?.abort();
   fpsCap(false);

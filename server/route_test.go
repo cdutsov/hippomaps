@@ -369,3 +369,24 @@ func TestFerries(t *testing.T) {
 		t.Errorf("a route without ferries: %s", b)
 	}
 }
+
+// TestKeepLeft: the stretches of a route where traffic keeps left (drive_on_right false), joined across edges; an
+// edge without the attribute counts as keeping right.
+func TestKeepLeft(t *testing.T) {
+	no, yes := false, true
+	edges := []tracedEdge{
+		{Right: &yes, a: 0, b: 3},
+		{Right: &no, a: 3, b: 5},
+		{Right: &no, a: 5, b: 9},
+		{Right: nil, a: 9, b: 10},
+		{Right: &no, a: 12, b: 14},
+	}
+	got := keepLeft(edges)
+	want := [][2]int{{3, 9}, {12, 14}}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("keepLeft = %v, want %v", got, want)
+	}
+	if keepLeft(edges[:1]) != nil || keepLeft(nil) != nil {
+		t.Fatal("no stretches where traffic keeps right")
+	}
+}

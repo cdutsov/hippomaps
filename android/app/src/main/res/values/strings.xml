@@ -8,4 +8,5 @@
     <string name="nav_running">Navigating with HippoMaps</string>
     <string name="nav_stop">Stop</string>
     <string name="link_unknown">This link has no place HippoMaps can show.</string>
+    <string name="car_start_on_phone">Start a route on the phone when parked.</string>
 </resources>

@@ -76,5 +76,6 @@ dependencies {
     implementation(libs.androidx.activity)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.splashscreen)
+    implementation(libs.androidx.car.app)
     testImplementation(libs.junit)
 }

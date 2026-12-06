@@ -352,7 +352,7 @@ func (s *Server) routeMarks(ctx context.Context, line [][2]float64, edges []trac
 			if edge.country == "" || noCameras[edge.country] || onOther[e.ID] && !onRoute[e.ID] {
 				continue
 			}
-			farSide := left == edge.Right // left where traffic keeps right, right where it keeps left
+			farSide := left == edge.right() // left where traffic keeps right, right where it keeps left
 			if (onRoute[e.ID] && off > camOnWay) || (!onRoute[e.ID] && (off > camBeside || farSide && off > camFarSide)) {
 				continue
 			}

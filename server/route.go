@@ -99,6 +99,7 @@ type routeAnswer struct {
 	Traffic [][3]int       `json:"traffic,omitempty"` // by car: slow (1) and queued (2) stretches, in indexes of line
 	Delay   float64        `json:"delay,omitempty"`   // by car: seconds that traffic adds
 	Tunnels [][3]int       `json:"tunnels,omitempty"` // by car: [from, to, metres] in indexes of line
+	Left    [][2]int       `json:"left,omitempty"`    // by car: [from, to] in indexes of line where traffic keeps left
 	Marks   []routeMark    `json:"marks,omitempty"`   // by car: speed cameras (where allowed), stop signs, traffic lights, speed bumps (marks.go)
 	Ferries []routeFerry   `json:"ferries,omitempty"` // boats and car trains on the way, in their order
 	Elev    *routeElev     `json:"elev,omitempty"`
@@ -361,6 +362,7 @@ func (s *Server) extras(ctx context.Context, a *routeAnswer, costing string) {
 	if costing == "auto" {
 		var edges []tracedEdge
 		a.Limits, a.Traffic, a.Tunnels, a.Delay, edges = s.alongRoute(ctx, a.Line)
+		a.Left = keepLeft(edges)
 		if s.overpass() {
 			a.Marks = s.routeMarks(ctx, a.Line, edges)
 			waitAtSignals(a)
@@ -695,6 +697,25 @@ func (s *Server) alongRoute(ctx context.Context, line [][2]float64) (limits, tra
 	return limits, traffic, tunnels, math.Round(delay), edges
 }
 
+// right says whether traffic keeps right on the edge (Valhalla drive_on_right; when it is missing, right)
+func (e tracedEdge) right() bool { return e.Right == nil || *e.Right }
+
+// keepLeft gives the stretches of the line, in its indexes, where traffic keeps left (the United Kingdom, Ireland,
+// Japan, ...): the car screen of the app draws roundabouts there clockwise
+func keepLeft(edges []tracedEdge) (out [][2]int) {
+	for _, e := range edges {
+		if e.right() {
+			continue
+		}
+		if k := len(out) - 1; k >= 0 && out[k][1] >= e.a {
+			out[k][1] = max(out[k][1], e.b)
+		} else {
+			out = append(out, [2]int{e.a, e.b})
+		}
+	}
+	return out
+}
+
 // traceMaxKm is the longest piece of a line asked of trace_attributes: Valhalla matches at most 200 km
 // (service_limits.trace.max_distance), so a longer route is asked in pieces.
 const traceMaxKm = 180
@@ -715,7 +736,7 @@ type tracedEdge struct {
 	Way     int64   `json:"way_id"`
 	Forward bool    `json:"forward"` // along the way in the order of its nodes
 	Class   string  `json:"road_class"`
-	Right   bool    `json:"drive_on_right"`
+	Right   *bool   `json:"drive_on_right"` // missing: on the right
 	EndNode struct {
 		Admin *int       `json:"admin_index"`
 		Cross []struct { // the other edges at its end

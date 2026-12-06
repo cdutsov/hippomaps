@@ -46,6 +46,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import ch.hippomaps.app.car.CarNav
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -176,6 +177,7 @@ class MainActivity : ComponentActivity() {
             WindowInsetsCompat.CONSUMED
         }
 
+        CarNav.endInPage = { endNavigationInPage() }
         compass = Compass(this, ::screenRotation) { msg -> toPage?.invoke(msg) }
         feed = LocationFeed(this, { compass.at(it) }) { msg -> toPage?.invoke(msg) }
         NavigationService.onStopRequested = { endNavigationInPage() }
@@ -354,6 +356,7 @@ class MainActivity : ComponentActivity() {
     private fun onPageMessage(data: String, reply: (String) -> Unit) {
         val m = try { JSONObject(data) } catch (e: Exception) { return }
         toPage = reply
+        CarNav.fromPage(m) // the navigation for Android Auto
         when (m.optString("type")) {
             "hello" -> Unit
             "geo" -> {
@@ -682,6 +685,8 @@ class MainActivity : ComponentActivity() {
             root.removeView(web)
             web.destroy()
         }
+        CarNav.endInPage = null
+        CarNav.reset()
         super.onDestroy()
     }
 

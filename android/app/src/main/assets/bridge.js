@@ -255,6 +255,13 @@
   }
   window.__hmEndNav = () => { document.querySelector(".lm-nav-x")?.click(); };
 
+  // window.hmCar: the page gives the state of navigation (each position) and the line of the route to the
+  // app, for the car screen (Android Auto)
+  define(window, "hmCar", Object.freeze({
+    state: (o) => send({ type: "navstate", ...o }),
+    route: (o) => send({ type: "navroute", ...o }),
+  }));
+
   send({ type: "hello" });
 
   // the back button of the phone: what the page has open closes first.

@@ -5,6 +5,13 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ## Unreleased
 
+### Added
+
+- Android Auto: hippomaps on the car screen while it navigates on the phone. The car shows the map with the route and
+  the position (light by day, dark at night), the next turn with its arrow, the exit of a roundabout and the lanes,
+  the distance to the turn and the time of arrival; the turn also goes to the display behind the wheel. Stop on the car
+  ends navigation. Before a route the car map shows where the phone is. Start the route on the phone.
+
 ## 1.5.0 (2026-12-06)
 
 ### Added
