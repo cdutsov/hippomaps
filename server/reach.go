@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -141,9 +140,7 @@ func (s *Server) reach(w http.ResponseWriter, r *http.Request) {
 		ask["date_time"] = map[string]int{"type": 0} // leaving now: live traffic and closures count
 	}
 	body, _ := json.Marshal(ask)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.RoutingURL+"/isochrone", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", s.cfg.UserAgent)
+	req := s.routingRequest(ctx, "/isochrone", body)
 	resp, err := s.routeClient.Do(req)
 	if err != nil {
 		if !errors.Is(r.Context().Err(), context.Canceled) {

@@ -171,9 +171,7 @@ func (s *Server) routeAtAnyTime(ctx context.Context, ask map[string]any) bool {
 		}
 	}
 	body, _ := json.Marshal(again)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.RoutingURL+"/route", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", s.cfg.UserAgent)
+	req := s.routingRequest(ctx, "/route", body)
 	resp, err := s.routeClient.Do(req)
 	if err != nil {
 		return false
@@ -272,9 +270,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		"turn_lanes": true,
 	}
 	body, _ := json.Marshal(ask)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.RoutingURL+"/route", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", s.cfg.UserAgent)
+	req := s.routingRequest(ctx, "/route", body)
 	resp, err := s.routeClient.Do(req)
 	if err != nil {
 		if !errors.Is(r.Context().Err(), context.Canceled) {
@@ -773,9 +769,7 @@ func (s *Server) tracePiece(ctx context.Context, piece [][2]float64, off int) []
 			"edge.begin_shape_index", "edge.end_shape_index", "edge.way_id", "edge.forward", "edge.road_class", "edge.drive_on_right",
 			"node.admin_index", "node.intersecting_edge.driveability", "node.intersecting_edge.road_class", "admin.country_code", "shape"}, "action": "include"},
 	})
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.RoutingURL+"/trace_attributes", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", s.cfg.UserAgent)
+	req := s.routingRequest(ctx, "/trace_attributes", body)
 	resp, err := s.routeClient.Do(req)
 	if err != nil {
 		return nil
@@ -821,4 +815,19 @@ func shapeIndex(matched, line [][2]float64) []int {
 		at[i], j = best, best
 	}
 	return at
+}
+
+// routingRequest posts body to path of Valhalla (RoutingURL), with RoutingKey and our site as the referer when a key
+// is set (the routing API of overpass.ch takes the key of hippomaps.ch from this site only)
+func (s *Server) routingRequest(ctx context.Context, path string, body []byte) *http.Request {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.RoutingURL+path, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", s.cfg.UserAgent)
+	if s.cfg.RoutingKey != "" {
+		req.Header.Set("X-API-Key", s.cfg.RoutingKey)
+		if s.cfg.PublicURL != "" {
+			req.Header.Set("Referer", strings.TrimRight(s.cfg.PublicURL, "/")+"/")
+		}
+	}
+	return req
 }

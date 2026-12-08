@@ -115,7 +115,8 @@ The Docker build runs `go vet` and the tests.
 | `MAPS_KEY` | | key of the tiles API, sent to the browser |
 | `SEARCH_UPSTREAM` | | overpass-search, relayed under `{base}/api/search` |
 | `SEARCH_API` | `/labs/search/api` | search API for the browser when not relayed |
-| `ROUTING_URL` | | Valhalla |
+| `ROUTING_URL` | | Valhalla, such as `https://api.overpass.ch/v1/routing` |
+| `ROUTING_KEY` | `OVERPASS_KEY` | key for `ROUTING_URL` (`X-API-Key`, with `PUBLIC_URL` as the referer) |
 | `JOURNEY_URL` | | MOTIS; walks to the stops come from `ROUTING_URL`, else straight lines |
 | `JOURNEY_REGIONS` | | where MOTIS has timetables: country codes (`CH,BG`) or a UN region (`150`: Europe) |
 | `OVERPASS_URL` | | Explicit Overpass interpreter endpoint |

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -85,9 +84,7 @@ func (s *Server) alternatives(ctx context.Context, ask map[string]any, main *rou
 // valhalla posts a request to Valhalla and reads its answer into v: false on any failure.
 func (s *Server) valhalla(ctx context.Context, path string, ask map[string]any, v any) bool {
 	body, _ := json.Marshal(ask)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.RoutingURL+path, bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", s.cfg.UserAgent)
+	req := s.routingRequest(ctx, path, body)
 	resp, err := s.routeClient.Do(req)
 	if err != nil {
 		return false

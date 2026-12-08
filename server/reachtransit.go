@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -327,9 +326,7 @@ func (s *Server) isochrone(ctx context.Context, lat, lon float64, costing string
 		ask["date_time"] = dateTime
 	}
 	body, _ := json.Marshal(ask)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.RoutingURL+"/isochrone", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", s.cfg.UserAgent)
+	req := s.routingRequest(ctx, "/isochrone", body)
 	resp, err := s.routeClient.Do(req)
 	if err != nil {
 		s.log.Warn("isochrone", "costing", costing, "err", err)

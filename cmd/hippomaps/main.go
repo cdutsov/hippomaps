@@ -107,6 +107,7 @@ func config() (server.Config, error) {
 	cfg.ElevationKey = env("ELEVATION_KEY", "")
 	cfg.OverpassURL = env("OVERPASS_URL", "")
 	cfg.OverpassKey = env("OVERPASS_KEY", "")
+	cfg.RoutingKey = env("ROUTING_KEY", cfg.OverpassKey)
 	cfg.SearchTranslateURL = env("SEARCH_TRANSLATE_URL", "")
 	cfg.PanoramaxAPI = strings.TrimRight(env("PANORAMAX_API", cfg.PanoramaxAPI), "/")
 	cfg.WikipediaAPI = strings.TrimRight(env("WIKIPEDIA_API", cfg.WikipediaAPI), "/")

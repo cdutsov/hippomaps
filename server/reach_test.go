@@ -117,3 +117,28 @@ func TestReachOnlyWithRouting(t *testing.T) {
 		t.Errorf("without RoutingURL: %d", w.Code)
 	}
 }
+
+// Valhalla of overpass.ch wants the key of hippomaps.ch and our site as the referer on every call; without a key no
+// such headers go out (Valhalla of this server)
+func TestRoutingKey(t *testing.T) {
+	var key, ref atomic.Value
+	v := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key.Store(r.Header.Get("X-API-Key"))
+		ref.Store(r.Header.Get("Referer"))
+		io.WriteString(w, `{"features":[],"type":"FeatureCollection"}`)
+	}))
+	t.Cleanup(v.Close)
+	for _, k := range []string{"rk_test_routing", ""} {
+		s := testServer(t, nil, func(c *Config) {
+			c.RoutingURL, c.RoutingKey, c.PublicURL, c.RoutesPerIP = v.URL, k, "https://hippomaps.ch", 4
+		})
+		get(s, "/labs/maps/api/reach?at=47.3779,8.5403&mode=car&min=15")
+		wantRef := "https://hippomaps.ch/"
+		if k == "" {
+			wantRef = ""
+		}
+		if key.Load() != k || ref.Load() != wantRef {
+			t.Errorf("key %q: sent key %q, referer %q", k, key.Load(), ref.Load())
+		}
+	}
+}

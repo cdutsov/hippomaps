@@ -43,11 +43,11 @@ const (
 	journeyFarM     = 3500.0 // those further away: a hut an hour from the bus
 	journeyNearS    = 25 * 60
 	journeyFarS     = 75 * 60
-	journeyMaxStops = 250 // places of stops asked of Valhalla for one end
-	journeyWalkKm   = 3.0 // on foot all the way is asked up to this distance in a line
-	journeyStraight = 150 // a change between stops this near is drawn as a straight line
-	journeyPace     = 1.1 // metres a second in a straight line, when Valhalla has no way
-	journeyFastest  = 1.4 // metres a second: no walk is faster than this in a straight line
+	journeyMaxStops = 250             // places of stops asked of Valhalla for one end
+	journeyWalkKm   = 3.0             // on foot all the way is asked up to this distance in a line
+	journeyStraight = 150             // a change between stops this near is drawn as a straight line
+	journeyPace     = 1.1             // metres a second in a straight line, when Valhalla has no way
+	journeyFastest  = 1.4             // metres a second: no walk is faster than this in a straight line
 	journeyEndsKeep = 5 * time.Minute // the stops and walks around an end are kept this long (journeyEndKept)
 	journeyEndsMax  = 2000            // ends kept at most
 )
@@ -528,9 +528,7 @@ func (s *Server) walkTimes(ctx context.Context, lat, lon float64, spots []spot, 
 		ask["sources"], ask["targets"] = many, point
 	}
 	body, _ := json.Marshal(ask)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.RoutingURL+"/sources_to_targets", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", s.cfg.UserAgent)
+	req := s.routingRequest(ctx, "/sources_to_targets", body)
 	resp, err := s.routeClient.Do(req)
 	if err != nil {
 		return nil
@@ -580,9 +578,7 @@ func (s *Server) walkWay(ctx context.Context, lat1, lon1, lat2, lon2 float64) (f
 		"locations": []map[string]float64{{"lat": lat1, "lon": lon1}, {"lat": lat2, "lon": lon2}},
 		"costing":   "pedestrian", "units": "kilometers", "directions_type": "none",
 	})
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.RoutingURL+"/route", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", s.cfg.UserAgent)
+	req := s.routingRequest(ctx, "/route", body)
 	resp, err := s.routeClient.Do(req)
 	if err != nil {
 		return foot{}, "", false

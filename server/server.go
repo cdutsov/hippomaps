@@ -61,6 +61,7 @@ type Config struct {
 	MangroveAPI string
 
 	RoutingURL         string // Valhalla, for directions; empty: no directions
+	RoutingKey         string // a key for it in X-API-Key (the routing API of overpass.ch); empty: none
 	ElevationURL       string // the elevation API of overpass.ch, for height profiles of routes by bike and on foot
 	ElevationKey       string // a key for it (a maps key does not do); empty: no height profiles
 	OverpassURL        string // explicit interpreter endpoint; empty uses the elevation API host
