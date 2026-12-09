@@ -469,6 +469,9 @@ func (s *Server) heights(ctx context.Context, line [][2]float64, km float64) *ro
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-API-Key", s.cfg.ElevationKey)
 	req.Header.Set("User-Agent", s.cfg.UserAgent)
+	if s.cfg.PublicURL != "" { // a key that requires a referer takes requests from our site only
+		req.Header.Set("Referer", strings.TrimRight(s.cfg.PublicURL, "/")+"/")
+	}
 	resp, err := s.routeClient.Do(req)
 	if err != nil {
 		s.log.Warn("elevation", "err", err)
