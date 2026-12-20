@@ -4050,7 +4050,9 @@ map.on("idle", () => {
 
 let quietUntil = 0; // until then the map moves for a search, not for the visitor
 // The padding of an easeTo or flyTo stays with the map, and fitBounds adds its own to it: with
-// both, a box may not fit at all and the map stays put. Every move of the page starts from none.
+// both, a box may not fit at all and the map stays put. Every move of the page starts from none, with the view as it
+// is: the point in the middle of the map becomes its center. setPadding alone keeps the center and moves it to the
+// middle, a jump down of half the sheet before each move (on a phone, at each fix of the location the map follows).
 // On a phone a move waits for the keyboard that is going: the page grows when it is gone, and pad()
 // then knows the height of the sheet. One movement to the end, not one and a correction after.
 const fit = (fn, ms = 1300) => {
@@ -4059,7 +4061,9 @@ const fit = (fn, ms = 1300) => {
     if (touchedAt > asked) return; // the visitor took the map in the meantime
     quietUntil = Date.now() + ms;
     const p = map.getPadding();
-    if (p.top || p.bottom || p.left || p.right) map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    if (p.top || p.bottom || p.left || p.right) {
+      map.jumpTo({ center: map.unproject([mapEl.clientWidth / 2, mapEl.clientHeight / 2]), padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+    }
     fn();
   };
   quietUntil = Date.now() + ms + 700;

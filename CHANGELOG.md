@@ -5,6 +5,11 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ## Unreleased
 
+### Fixed
+
+- On a phone the map no longer moves down and back up at each new position while it follows your location, such as
+  the first few seconds after the page opens. Moves to search results no longer jump first either.
+
 ## 1.5.1 (2026-12-06)
 
 ### Added

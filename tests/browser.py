@@ -35,7 +35,7 @@ without a point left out; the switch of the map of a route, Forget recent search
 directions in their field, the panel at the height of its state when the keyboard goes; the signs along a route by car
 (speed cameras in the Netherlands, none in Switzerland, stop signs and traffic lights in Berkeley) drawn beside it; the search box without the
 focus at the start on a phone, with it on a computer (no list until a click); a place written in the search moved to the
-destination by Directions; the dot of the location and the map on it following the visitor; a route on a small phone with
+destination by Directions; the dot of the location and the map on it following the visitor, in one glide at each fix (no jump down first); a route on a small phone with
 car, bike and walk and Start in view; the POIs of every kind with a name at the largest zooms; the popup of a POI (under the
 mouse, clicked, tapped on a phone); the picture and menu of a restaurant from its website (its page, its card when found by name); the summary of a town on Wikipedia on its card, the reviews of a restaurant from Mangrove on its page, a review written there (signed, not sent); fewer places at the middle zooms; the start: searches of the map view, no sentence above them (a river of
 Zurich in them, a row under the box on a phone, a list on a computer, in German too), one tapped searches; the location blocked (the button says so, Directions asks for the start, the last location forgotten); the map
@@ -471,10 +471,16 @@ try:
         return f"(() => {{ const c = {expr}; return !!c && Math.hypot((c[1] - {lat}) * 111320, (c[0] - {lon}) * 75000) < {m}; }})()"
     dot = "hmMap.getStyle().sources['lm-me'].data.features[1]?.geometry.coordinates"
     mid = "hmMap.getCenter().toArray()"
-    p = (ZURICH[0] + 0.0012, ZURICH[1] + 0.0015)
+    p = (ZURICH[0] - 0.0012, ZURICH[1] + 0.0015)
+    # (where the new location is on the screen in each frame while the map follows: from its first place straight to
+    # its last, no jump down of half the sheet and back up; south of the visitor, so that the glide moves it up)
+    js(f"window.hmYs = [hmMap.project([{p[1]}, {p[0]}]).y]; hmMap.on('move', window.hmYRec = () => hmYs.push(hmMap.project([{p[1]}, {p[0]}]).y))")
     call("Emulation.setGeolocationOverride", latitude=p[0], longitude=p[1], accuracy=10)
     check(wait(near(dot, *p), 10), "the visitor moves (no search, no directions): the dot of the location moves too")
     check(wait("!hmMap.isMoving() && " + near(mid, *p, 15), 10), f"the map on the visitor goes along ({js(mid)})")
+    ys = js("hmMap.off('move', hmYRec), hmYs.map(Math.round)")
+    check(ys and len(ys) > 2 and min(ys) >= min(ys[0], ys[-1]) - 2 and max(ys) <= max(ys[0], ys[-1]) + 2,
+          f"the map follows the visitor in one glide, no jump down before it (the location on the screen, px: {ys})")
     drag(195, 260, 330)
     wait("!hmMap.isMoving()", 5)
     c0 = js(mid)
@@ -1062,7 +1068,8 @@ try:
     # the empty search box: an example of a search, another one after the X
     first = js("document.querySelector('.lm-input').placeholder")
     js("document.querySelector('.lm-clear').hidden = false; document.querySelector('.lm-clear').click()")
-    check(js(f"document.querySelector('.lm-input').placeholder !== {json.dumps(first)} && document.querySelector('.lm-input').placeholder.length > 0"),
+    # (the map still loading after the jump: the example shown stays, another comes once the map is there)
+    check(wait(f"document.querySelector('.lm-input').placeholder !== {json.dumps(first)} && document.querySelector('.lm-input').placeholder.length > 0", 10),
           "the empty search box: another example after the X")
     js("document.querySelector('.lm-input').blur()")
     # the example is a search of the map view, as the start offers: in Sofia none of Zürich ("ice cream along the Limmat")
