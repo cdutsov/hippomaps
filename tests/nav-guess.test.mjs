@@ -96,7 +96,7 @@ test("the page: a guess each second, coarse fixes ignored during it, the first f
   assert.match(fix, /const precise = pos\.coords\.accuracy <= NAV\[route\.mode\]\.guess\.acc;\s*if \(nav\.precise && !precise\) return;\s*if \(precise\) nav\.precise = true;/);
   assert.ok(fix.indexOf("if (nav.precise && !precise) return;") < fix.indexOf("nav.fixT = nav.fixAt = Date.now()"), "before the fix counts");
   assert.match(src, /nav\.precise = false; \/\/ no fix of GPS yet/);
-  assert.match(fix, /const p = snap\(ll, first, span\)/);
+  assert.match(fix, /const p = snap\(ll, first, span, fix\)/);
   assert.match(fix, /const off = !first && !back && /);
   const check = part("function checkFix()", "document.addEventListener(\"visibilitychange\"");
   // the app gets fixes with the screen off, a browser does not

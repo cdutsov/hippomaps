@@ -6863,6 +6863,7 @@ function navLoad(d) {
   nav.idx = 0;
   nav.spoken = new Set();
   nav.off = 0;
+  nav.lastAlong = null; // along the line before
   nav.endMin = Infinity; // the nearest the traveller came to the destination, in metres
   nav.endAway = 0;
   nav.endTrail = [];
@@ -6873,18 +6874,31 @@ function navLoad(d) {
   carOut("route", carRouteOf(d));
 }
 // snap a point to the line: the nearest point from a little behind the last one to well ahead (span: from a
-// little behind the first index to well ahead of the second)
-function snap(p, wide, span = null) {
+// little behind the first index to well ahead of the second).
+// fix, for a fix of the location: { heading, miss, ahead }. Where the route passes the same place twice (under a
+// bridge that the route takes after a loop of a ramp), the part the traveller is on wins: a part at 60 degrees or
+// more from the heading counts `miss` metres farther, a part beyond `ahead` metres along the line counts the
+// metres beyond it.
+function snap(p, wide, span = null, fix = null) {
   const line = nav.d.line, cum = nav.cum, [a0, b0] = span || [nav.idx, nav.idx];
   const from = wide ? 0 : Math.max(0, a0 - 3), to = wide ? line.length - 1 : Math.min(line.length - 1, b0 + 400);
-  let best = { dist: Infinity, i: nav.idx, t: 0 };
+  let best = { dist: Infinity, i: nav.idx, t: 0 }, top = Infinity;
   const P = flat(p, p[1]);
   for (let i = from; i < to; i++) {
     const A = flat(line[i], p[1]), B = flat(line[i + 1], p[1]);
     const dx = B[0] - A[0], dy = B[1] - A[1], len2 = dx * dx + dy * dy;
     const t = len2 ? Math.max(0, Math.min(1, ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy) / len2)) : 0;
     const dist = Math.hypot(A[0] + t * dx - P[0], A[1] + t * dy - P[1]);
-    if (dist < best.dist) best = { dist, i, t };
+    let score = dist;
+    if (fix) {
+      if (fix.heading != null && len2 && headingGap(fix.heading, (Math.atan2(dx, dy) * 180) / Math.PI) >= 60) score += fix.miss;
+      const along = cum[i] + (cum[i + 1] - cum[i]) * t;
+      if (along > fix.ahead) score += along - fix.ahead;
+    }
+    if (score < top) {
+      top = score;
+      best = { dist, i, t };
+    }
   }
   const a = line[best.i], b = line[Math.min(best.i + 1, line.length - 1)];
   return { ...best, ll: [a[0] + (b[0] - a[0]) * best.t, a[1] + (b[1] - a[1]) * best.t], along: cum[best.i] + (cum[best.i + 1] - cum[best.i] || 0) * best.t,
@@ -7562,11 +7576,17 @@ function onFix(pos) {
   gpsLost(false);
   const ll = [pos.coords.longitude, pos.coords.latitude];
   const first = nav.first;
-  const p = snap(ll, first, span);
-  nav.first = false;
   const cfg = NAV[route.mode], acc = Math.min(pos.coords.accuracy || 0, cfg.acc);
   const h = pos.coords.heading;
   const moving = Number.isFinite(h) && pos.coords.speed > 1 ? h : null;
+  // as far along the line as the traveller can be since the last fix on it: at twice the speed (cfg.v when the
+  // device gives none), plus off and the accuracy
+  const t = pos.timestamp || Date.now();
+  const v = Number.isFinite(pos.coords.speed) ? pos.coords.speed : cfg.v;
+  const fix = first || back || nav.lastAlong == null ? null
+    : { heading: moving, miss: cfg.off, ahead: nav.lastAlong + (2 * v * Math.max(0, t - nav.lastT)) / 1000 + cfg.off + acc };
+  const p = snap(ll, first, span, fix);
+  nav.first = false;
   const turn = moving == null ? 0 : headingGap(moving, p.heading);
   // A car can travel against the route on the same road, even at the first fix or close to the destination.
   const driving = moving != null && pos.coords.speed > 2;
@@ -7609,7 +7629,6 @@ function onFix(pos) {
   }
   nav.off = 0;
   // the speed for the wheels and legs: from the device, or from the last two fixes
-  const t = pos.timestamp || Date.now();
   nav.fixV = pos.coords.speed != null && !Number.isNaN(pos.coords.speed) ? pos.coords.speed
     : nav.lastAlong != null && t > nav.lastT ? Math.abs(p.along - nav.lastAlong) / ((t - nav.lastT) / 1000) : null;
   nav.speed = nav.fixV ?? 0;
