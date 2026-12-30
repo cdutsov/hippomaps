@@ -1226,7 +1226,7 @@ const POI_NOT = ["crossing", "traffic_signals", "stop", "give_way", "switch", "s
   "tram_crossing", "tram_level_crossing", "buffer_stop", "milestone", "turning_circle", "street_lamp", "tree", "vacant", "yes",
   "other", "place", "parking_entrance", "parking_space", "loading_dock", "elevator", "platform", "pedestrian", "footway",
   "primary", "railway", "yard", "waste_basket", "waste_disposal", "vending_machine", "bicycle_parking", "motorcycle_parking",
-  "post_box", "telephone", "information", "ticket_validator", "residential", "industrial", "commercial", "retail",
+  "post_box", "telephone", "information", "ticket_validator", "industrial", "commercial", "retail",
   "administrative", "construction", "grass", "wood", "zone", "neighbourhood", "quarter", "suburb", "city_block", "locality"];
 const POI_FOOD = ["pub", "biergarten", "ice_cream", "food_court", "bakery", "pastry", "confectionery", "deli", "coffee", "nightclub"];
 const POI_DOT = "lm-poi-dot";

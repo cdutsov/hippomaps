@@ -7,6 +7,7 @@ version numbers are the releases of the Android app (`android/`), which shows th
 
 ### Fixed
 
+- The map shows the names of housing complexes and other residential areas from zoom 15.
 - Navigation stays on your road under a bridge that the route takes later, such as the bridge at the end of a
   ramp that loops round. Before, it could put you on the bridge and then find a new route on the ramp.
 - On a phone the map no longer moves down and back up at each new position while it follows your location, such as

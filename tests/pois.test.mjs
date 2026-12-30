@@ -72,10 +72,15 @@ test("from zoom 15; at the largest zooms two zooms before the tiles say", () => 
 });
 test("things of the street, of the railway and areas of land use stay out, with a name too", () => {
   const m = morePois(layer());
-  for (const kind of ["crossing", "traffic_signals", "tree", "stop", "platform", "vacant", "residential", "street_lamp", "zone"]) { // (zone: "Subzone 12" of the parking of Sofia)
+  for (const kind of ["crossing", "traffic_signals", "tree", "stop", "platform", "vacant", "industrial", "street_lamp", "zone"]) { // (zone: "Subzone 12" of the parking of Sofia)
     assert.ok(POI_NOT.includes(kind), kind);
     assert.equal(passes(m.filter, { kind, name: "X", min_zoom: 16 }), false, kind);
   }
+});
+test("a residential area with a name (a housing complex) is on the map, one without a name is not", () => {
+  const m = morePois(layer());
+  assert.equal(passes(m.filter, { kind: "residential", name: "X", min_zoom: 15 }), true);
+  assert.equal(passes(m.filter, { kind: "residential", min_zoom: 15 }), false);
 });
 test("a list of kinds the style leaves out (Outdoor: its huts and peaks have a layer of their own) is left out here too", () => {
   const l = layer();
